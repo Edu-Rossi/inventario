@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PL0H8wMB5CnYmG9xkNLFx4770Azsgcdnq3Ks8wxnzs8=' 'sha256-ARwMUPK3WEDl6OeaOIh97FQgqq9XffGtpgHrvsPewFE=' 'sha256-aQP/q10Rb5mz1lYDa/a+Mb4mqOQ+9NcnJGpZfUJ1fXU='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AoVjQ7U6eR1ouvyeNF0FJFD7BhewrA8j36rKfsp8OqU=' 'sha256-SqhcLPOyzi313REoVvnJWrvGzXNd5cHpoJzX6oxiCn4=' 'sha256-G3jQekOJaKo8TAOoryP+8sKAfhivttUWLYNISwKAE68='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -17,14 +17,14 @@
 <style>
   :root {
     --window:#202326; --window-alt:#292c30; --view:#141618; --view-alt:#1d1f22; --line:#4a4e53; --edge:rgba(255,255,255,.09); --grip:rgba(255,255,255,.28);
-    --text:#fcfcfc; --dim:#a9b1b9; --accent:#3daee9; --accent-ink:#06202e; --link:#63beee; --fill:#3daee9;
+    --text:#fcfcfc; --dim:#a9b1b9; --accent:#3daee9; --accent-ink:#06202e; --link:#63beee; --fill:#3daee9; --track:rgba(255,255,255,.10);
     --pos:#27ae60; --neg:#da4453; --neu:#f67400; --pos-text:#58d68d; --neg-text:#ff8a96; --neu-text:#ffae5c;
     --glass:rgba(30,32,36,.80); --glass-dock:rgba(30,32,36,.93); --glass-soft:rgba(30,32,36,.62); --shadow:0 12px 44px rgba(0,0,0,.5); --tint:rgba(61,174,233,.18);
     --bar:40px; --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
   }
   :root[data-theme=light] {
     --window:#eff0f1; --window-alt:#e3e5e7; --view:#ffffff; --view-alt:#f7f7f7; --line:#b9bec3; --edge:rgba(0,0,0,.10); --grip:rgba(0,0,0,.28);
-    --text:#232629; --dim:#56616b; --link:#1b6d9c; --fill:#1d7fb8; --pos-text:#17713c; --neg-text:#b0263a; --neu-text:#8f4600;
+    --text:#232629; --dim:#56616b; --link:#1b6d9c; --fill:#1d7fb8; --track:rgba(0,0,0,.10); --pos-text:#17713c; --neg-text:#b0263a; --neu-text:#8f4600;
     --glass:rgba(239,240,241,.86); --glass-dock:rgba(239,240,241,.95); --glass-soft:rgba(239,240,241,.78); --shadow:0 12px 40px rgba(20,10,40,.35); --tint:rgba(61,174,233,.22);
   }
 
@@ -85,6 +85,13 @@
   .secret { position:relative; }
   .secret input { padding-right:50px !important; }
   .eye { position:absolute; right:2px; top:50%; margin-top:-23px; width:46px; height:46px; display:grid; place-items:center; border:0; border-radius:8px; background:none; color:inherit; }
+  .caps { display:flex; align-items:center; justify-content:center; gap:8px; font-size:14px; opacity:.85; }
+  .caps .i { width:18px; height:18px; }
+  .caps.on { opacity:1; font-weight:700; }
+  #lock .caps.on { color:#ffc27d; }
+  .win .caps { margin-top:12px; justify-content:flex-start; }
+  .win .caps.on { color:var(--neu-text); }
+  @media not all and (any-hover:hover) and (any-pointer:fine) { .caps { display:none; } }
   .lock-help { margin-top:20px; font-size:14px; }
   .lock-msg { min-height:22px; font-size:15px; line-height:1.4; }
   .keep { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:44px; cursor:pointer; }
@@ -125,7 +132,7 @@
   .task .i { transition:transform .16s; }
   .task:active .i { transform:translateY(-4px) scale(1.12); }
   .task[aria-current=page] { background:var(--tint); }
-  .task[aria-current=page]::after { content:""; position:absolute; bottom:-5px; left:24px; right:24px; height:3px; border-radius:3px 3px 0 0; background:var(--accent); }
+  .task[aria-current=page]::after { content:""; position:absolute; bottom:-4px; left:24px; right:24px; height:3px; border-radius:3px; background:var(--accent); }
   .badge { position:absolute; top:3px; left:calc(50% + 6px); min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent); color:var(--accent-ink); font-size:11px; font-weight:700; line-height:18px; text-align:center; }
   .badge.bad { background:var(--neg); color:#fff; }
 
@@ -317,9 +324,11 @@
   .barrow { display:grid; grid-template-columns:1fr auto; gap:5px 12px; width:100%; min-height:44px; padding:6px 8px; border:0; border-radius:8px; background:none; text-align:left; font-size:14px; }
   .barrow > span { min-width:0; overflow-wrap:anywhere; }
   .barrow b { font-variant-numeric:tabular-nums; }
-  .barrow > i { grid-column:1 / -1; height:9px; }
-  .barrow > i > i { display:block; height:100%; border-radius:0 4px 4px 0; background:var(--fill); transition:width .35s ease-out, opacity .2s; }
+  .bars { margin:0 -8px; }
+  .barrow > i { grid-column:1 / -1; height:10px; border-radius:5px; background:var(--track); overflow:hidden; }
+  .barrow > i > i { display:block; height:100%; min-width:10px; border-radius:5px; background:var(--fill); transition:width .35s ease-out, opacity .2s; }
   .barrow:hover { background:var(--tint); }
+  .barrow.zero > i > i { display:none; }
   .bars.chosen .barrow:not([aria-pressed=true]) > i > i { opacity:.35; }
   .barrow[aria-pressed=true] { background:var(--tint); }
   .barrow[aria-pressed=true] > span { font-weight:700; }
@@ -432,6 +441,7 @@
 <symbol id="i-go-next" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="m7.707031 3l-.707031.707031 6.125 6.125 1.167969 1.167969-1.167969 1.167969-6.125 6.125.707031.707031 6.125-6.125 1.875-1.875-1.875-1.875-6.125-6.125" /></symbol>
 <symbol id="i-go-previous" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="m14.292969 3l-6.125 6.125-1.875 1.875 1.875 1.875 6.125 6.125.707031-.707031-6.125-6.125-1.167969-1.167969 1.167969-1.167969 6.125-6.125-.707031-.707031" /></symbol>
 <symbol id="i-help-about" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 11 3 C 6.568 3 3 6.568 3 11 C 3 15.432 6.568 19 11 19 C 15.432 19 19 15.432 19 11 C 19 6.568 15.432 3 11 3 z M 11 4 C 14.878 4 18 7.122 18 11 C 18 14.878 14.878 18 11 18 C 7.122 18 4 14.878 4 11 C 4 7.122 7.122 4 11 4 z M 10 6 L 10 8 L 12 8 L 12 6 L 10 6 z M 10 9 L 10 16 L 12 16 L 12 9 L 10 9 z " /></symbol>
+<symbol id="i-input-keyboard" viewBox="0 0 22 22"><g fill="currentColor"><path d="M13 3v2c0 .554-.446 1-1 1-1.108 0-2 .892-2 2H2v11h18V8h-9c0-.554.446-1 1-1 1.108 0 2-.892 2-2V3zM3 9h16v1H3zm0 2h16v7H3z"/><path d="M4 12v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h2v-1zM4 14v1h2v-1zm3 0v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h1v-1zm2 0v1h3v-1zM4 16v1h2v-1zm3 0v1h8v-1zm9 0v1h2v-1z"/></g></symbol>
 <symbol id="i-lighttable" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 11 3 C 6.58172 3 3 6.58172 3 11 C 3 13.0276 3.75669 14.87132 5 16.28125 C 5.2080306 16.548492 5.4988118 16.786346 5.71875 17 C 7.12868 18.24331 8.9724 19 11 19 C 15.41828 19 19 15.41828 19 11 C 19 8.9724 18.24331 7.12868 17 5.71875 C 16.88864 5.59254 16.77522 5.46272 16.65625 5.34375 L 16.28125 5 C 14.87132 3.75669 13.0276 3 11 3 z M 15.949219 6.0507812 C 16.646582 6.7510892 17.187748 7.5911286 17.537109 8.515625 C 17.538079 8.517625 17.540016 8.5184844 17.541016 8.5214844 C 17.547616 8.5409864 17.554127 8.5605181 17.560547 8.5800781 C 17.844421 9.2649175 17.918285 9.9631646 17.984375 10.675781 C 17.989375 10.783991 17.998047 10.8904 17.998047 11 L 17.998047 11.042969 C 17.929577 14.588238 15.40522 17.22367 12.044922 17.914062 C 11.916582 17.933263 11.788713 17.954597 11.658203 17.966797 C 11.522354 17.977277 11.386229 17.983798 11.25 17.986328 C 11.166306 17.989328 11.08443 18 11 18 C 10.9851 18 10.969978 17.996094 10.955078 17.996094 C 10.132728 18.009284 9.3583109 17.803379 8.5976562 17.564453 C 8.5520562 17.547453 8.5060572 17.531672 8.4609375 17.513672 C 8.2901397 17.446732 8.1220433 17.373111 7.9570312 17.292969 C 7.2509419 16.954803 6.6065835 16.500583 6.0507812 15.949219 L 15.949219 6.0507812 z " /></symbol>
 <symbol id="i-list-add-user" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 11 3 C 9.338 3 8 4.338 8 6 C 8 7.662 9.338 9 11 9 C 12.662 9 14 7.662 14 6 C 14 4.338 12.662 3 11 3 z M 11 11 C 8.23 11 6 11.89198 6 13 L 6 18 L 6 19 L 7.2011719 19 L 13 19 L 13 18 L 7 18 L 7 13.427734 C 7 12.636304 8.784 12 11 12 C 12.795116 12 14.289377 12.420682 14.798828 13 L 16 13 C 16 11.89198 13.77 11 11 11 z M 16 14 L 16 16 L 14 16 L 14 17 L 16 17 L 16 19 L 17 19 L 17 17 L 19 17 L 19 16 L 17 16 L 17 14 L 16 14 z " /></symbol>
 <symbol id="i-list-add" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 10 4 L 10 11 L 3 11 L 3 12 L 10 12 L 10 19 L 11 19 L 11 12 L 18 12 L 18 11 L 11 11 L 11 4 L 10 4 z " /></symbol>
@@ -483,7 +493,7 @@
   <noscript><p style="position:fixed;inset:0;padding:30px;background:#202326;color:#fff">Este aplicativo precisa do JavaScript ligado no navegador.</p></noscript>
 
   <script>
-    const BOOT = {"version":"3.0.0","api":"https://script.google.com/macros/s/AKfycbya45Ja5CXBylPxE8P_cUYgCvucY1IxgYtEDXxG-5fFCBNXtmOpFXwTjhtIfUIFqBvx/exec"};
+    const BOOT = {"version":"3.1.0","api":"https://script.google.com/macros/s/AKfycbya45Ja5CXBylPxE8P_cUYgCvucY1IxgYtEDXxG-5fFCBNXtmOpFXwTjhtIfUIFqBvx/exec"};
     /** A mesma comparação de nomes que o servidor usa. */
     const similarity = function similarity_(a, b) {
   const words = text => {
@@ -641,9 +651,9 @@ window.adminViews = ui => {
       return h('section', { class: 'glass chart ' + key, 'aria-label': 'Unidades por ' + label.toLowerCase() },
         h('h2', { textContent: 'Unidades por ' + label.toLowerCase() }),
         rows.length ? h('div', { class: 'bars' + (filters[key] ? ' chosen' : '') }, ...rows.map(([name, n]) => h('button', {
-          type: 'button', class: 'barrow', 'aria-pressed': String(filters[key] === name), title: name + ': ' + units(n) + ' (' + Math.round(100 * n / all) + '%)',
+          type: 'button', class: 'barrow' + (n ? '' : ' zero'), 'aria-pressed': String(filters[key] === name), title: name + ': ' + units(n) + ' (' + Math.round(100 * n / all) + '%)',
           onclick: () => { filters[key] = filters[key] === name ? '' : name; redraw(); }
-        }, h('span', { textContent: name }), h('b', { textContent: n.toLocaleString('pt-BR') }), h('i', {}, h('i', { style: 'width:' + (n ? Math.max(1.5, 100 * n / max) : 0) + '%' })))))
+        }, h('span', { textContent: name }), h('b', { textContent: n.toLocaleString('pt-BR') }), h('i', {}, h('i', { style: 'width:' + (100 * n / max) + '%' })))))
           : h('p', { class: 'dim small', textContent: 'Nada com estes filtros.' }));
     };
 
@@ -1238,6 +1248,35 @@ window.adminViews = ui => {
     return { field, box: h('div', { class: 'secret' }, field, eye) };
   }
 
+  /**
+   * Estado do Caps Lock. O navegador só o informa junto com uma tecla ou um movimento do mouse;
+   * até lá, nada é mostrado. Em celulares fica escondido pelo estilo.
+   */
+  let caps = null;
+  const capsNote = () => showCaps(h('p', { class: 'caps', role: 'status' }));
+  function showCaps(box) {
+    box.hidden = caps === null;
+    box.classList.toggle('on', caps === true);
+    box.replaceChildren(icon(caps ? 'data-warning' : 'input-keyboard'), caps ? 'Caps Lock ativado' : 'Caps Lock desativado');
+    return box;
+  }
+  function setCaps(on) {
+    if (on === caps) return;
+    caps = on;
+    document.querySelectorAll('.caps').forEach(showCaps);
+  }
+  function watchCaps(e) {
+    if (!e.getModifierState) return;
+    const state = e.getModifierState('CapsLock');
+    if (e.key !== 'CapsLock') { setCaps(state); return; }
+    if (e.type !== 'keydown' || e.repeat) {
+      if (e.type === 'keyup' && /Mac/.test(navigator.platform)) setCaps(state);
+      return;
+    }
+    // Na própria tecla, o Linux ainda informa o estado de antes; Windows e Mac, o de depois.
+    setCaps(/Linux/.test(navigator.platform) ? !state : state);
+  }
+
   /** Formulário da tela de entrada: trava enquanto envia, mostra o erro e balança. */
   function lockForm(parts, text, label, run) {
     const go = h('button', { class: 'btn main', textContent: label });
@@ -1259,7 +1298,7 @@ window.adminViews = ui => {
       form.classList.remove('shake');
       void form.offsetWidth; // reinicia a animação
       form.classList.add('shake');
-    } }, ...parts, text, go);
+    } }, ...parts, capsNote(), text, go);
     return form;
   }
 
@@ -1301,10 +1340,11 @@ window.adminViews = ui => {
     store.set('lembrar', app.keep);
   }
 
-  const MIN = admin => (admin ? 10 : 8);
+  const SIZE = { min: 6, max: 8 };
+  const SIZE_TEXT = 'de ' + SIZE.min + ' a ' + SIZE.max + ' caracteres';
   /** Devolve o problema, ou vazio se a senha serve. */
-  function weak(name, secret, again, admin) {
-    if (secret.length < MIN(admin)) return 'Use pelo menos ' + MIN(admin) + ' caracteres.';
+  function weak(name, secret, again) {
+    if (secret.length < SIZE.min || secret.length > SIZE.max) return 'Use ' + SIZE_TEXT + '. Você digitou ' + secret.length + '.';
     if (/^\d+$/.test(secret)) return 'Misture letras com os números.';
     if (/^(.)\1+$/.test(secret) || plain(secret).includes(name) || name.includes(plain(secret))) return 'Escolha uma senha diferente do seu usuário e sem repetir a mesma letra.';
     return secret === again ? '' : 'As duas senhas estão diferentes.';
@@ -1316,9 +1356,9 @@ window.adminViews = ui => {
     const two = secretField({ id: 'new-secret-2', placeholder: 'Repita a senha', 'aria-label': 'Repita a senha', autocomplete: 'new-password' });
     const text = h('p', { class: 'lock-msg', role: 'alert' });
     $('lock-box').replaceChildren(h('div', { class: 'who' }, avatar(first.nome), h('h1', { textContent: 'Olá, ' + first.nome.split(/\s+/)[0] + '!' })),
-      h('p', { class: 'hint', textContent: 'Crie a sua senha, com pelo menos ' + MIN(first.admin) + ' caracteres. O PIN deixa de valer.' }),
+      h('p', { class: 'hint', textContent: 'Crie a sua senha, ' + SIZE_TEXT + ', com letras. O PIN deixa de valer.' }),
       lockForm([h('input', { type: 'text', name: 'username', value: name, autocomplete: 'username', hidden: true }), one.box, two.box], text, 'Criar senha e entrar', async () => {
-        const problem = weak(name, one.field.value, two.field.value, first.admin);
+        const problem = weak(name, one.field.value, two.field.value);
         if (problem) return problem;
         const r = await call('criarSenha', { token: first.criarSenha, prova: await proof(name, one.field.value) });
         if (r.code === 'SESSAO') { showLock('O tempo para criar a senha acabou. Entre de novo com o PIN.'); return ''; }
@@ -1342,7 +1382,7 @@ window.adminViews = ui => {
       event.preventDefault();
       if (save.disabled) return;
       const name = app.person.usuario;
-      const bad = !old.field.value ? 'Digite a senha atual.' : weak(name, one.field.value, two.field.value, app.admin);
+      const bad = !old.field.value ? 'Digite a senha atual.' : weak(name, one.field.value, two.field.value);
       if (bad) { say(bad); return; }
       save.disabled = true;
       let r;
@@ -1354,7 +1394,7 @@ window.adminViews = ui => {
       remember(r.token);
       go({ name: 'home' }, true);
       osd('data-success', 'Senha trocada', 'Os outros aparelhos conectados saíram da sua conta.');
-    } }, field('Senha atual', old), field('Senha nova', one), field('Repita a senha nova', two), problem, h('div', { style: 'margin-top:18px' }, save)));
+    } }, field('Senha atual', old), field('Senha nova, ' + SIZE_TEXT, one), field('Repita a senha nova', two), capsNote(), problem, h('div', { style: 'margin-top:18px' }, save)));
   }
 
   function leave(message) {
@@ -2131,6 +2171,7 @@ window.adminViews = ui => {
     const field = e.type === 'focusin' && e.target.matches && e.target.matches('input:not([type=radio]):not([type=checkbox]), textarea');
     document.body.classList.toggle('typing', !!field && matchMedia('(pointer:coarse)').matches);
   };
+  ['keydown', 'keyup', 'pointermove', 'pointerdown'].forEach(type => document.addEventListener(type, watchCaps, { passive: true }));
   document.addEventListener('focusin', typing);
   document.addEventListener('focusout', typing);
 
