@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AoVjQ7U6eR1ouvyeNF0FJFD7BhewrA8j36rKfsp8OqU=' 'sha256-SqhcLPOyzi313REoVvnJWrvGzXNd5cHpoJzX6oxiCn4=' 'sha256-G3jQekOJaKo8TAOoryP+8sKAfhivttUWLYNISwKAE68='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-AoVjQ7U6eR1ouvyeNF0FJFD7BhewrA8j36rKfsp8OqU=' 'sha256-r9kLtPZUP6SyHGDWwTgStl8eQqZfiIHab7SPtUSBbtg=' 'sha256-9MroabZvhQ55gxr1gCf+gJGaXmejj5hk2tXoweBB/qE='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -339,6 +339,25 @@
   .list .event { padding:12px 4px; }
   @media (min-width:760px) { .kpis { grid-template-columns:repeat(4, 1fr); } .charts { grid-template-columns:1fr 1fr; align-items:start; } }
 
+  .board .acts { margin:0 0 12px; }
+  .board .chart + .chart { margin-top:12px; }
+  .board .hit { padding-left:6px; padding-right:6px; }
+  .sum { margin-top:0; }
+  .after .total td { font-weight:700; border-bottom:0; }
+  @media (max-width:599px) { .sum .wide { display:none; } }
+  @media print {
+    :root, :root[data-theme=dark] { --text:#111; --dim:#444; --edge:#bbb; --line:#999; --glass:#fff; --link:#111; }
+    html, body { height:auto; background:#fff; overflow:visible; }
+    #wall, #panel, #dock, #osd, .noprint { display:none !important; }
+    #work, .home { position:static; height:auto; overflow:visible; padding:0; }
+    .hello { color:#111; text-shadow:none; }
+    .glass { box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; border-color:#bbb; }
+    .sum .wide { display:table-cell; }
+    .hit, .kpi, tr { break-inside:avoid; }
+    .home > * { width:100% !important; }
+    * { animation:none !important; }
+  }
+
   /* --- administradores: aprovações e equipe --------------------------------------------------------------- */
   .entry { align-items:flex-start; padding:12px 10px; }
   .entry .what { display:block; margin-top:4px; font-size:14px; }
@@ -392,6 +411,8 @@
   }
   @media (max-width:380px) { #panel { grid-template-columns:1fr auto; } #title { display:none; } }
   @media (max-width:360px) { .task { font-size:11px; } }
+  @media (max-width:430px) { #dock.many { gap:1px; padding:3px; } .many .task { padding:0; font-size:10.5px; width:calc((100vw - 23px) / var(--tasks)); } }
+  @media (max-width:380px) { .many .task { font-size:9.5px; letter-spacing:-.02em; } }
   @media (min-width:600px) {
     .foot { display:flex; align-items:center; gap:16px; }
     .foot p { flex:1; margin:0; }
@@ -426,6 +447,7 @@
 <symbol id="i-dialog-information" viewBox="0 0 22 22"><rect color="#3daee9" x="3" y="3" width="16" height="16" rx="2" fill="currentColor"/><path d="m10 6v2h2v-2zm0 4v6h2v-6z" fill="#fff"/></symbol>
 <symbol id="i-dialog-password" viewBox="0 0 22 22"><rect x="3" y="3" width="16" height="16" rx="2" fill="#7f8c8d"/><path d="m11 5a3 3 0 0 0-3 3v3h-2v6h10v-6h-2v-3a3 3 0 0 0-3-3zm0 1a2 2 0 0 1 2 2v3h-4v-3a2 2 0 0 1 2-2z" fill="#fff"/></symbol>
 <symbol id="i-document-export" viewBox="0 0 22 22"><path style="fill:currentColor; fill-opacity:1; stroke:none" d="M 11 16 L 16.293 16 L 14 18.293 L 14.707 19 L 18.207 15.5 L 14.707 12 L 14 12.707 L 16.293 15 L 11 15 L 11 16 Z M 5 18 L 5 4 L 13 4 L 13 8 L 17 8 L 17 13 L 18 13 L 18 7 L 14 3 L 4 3 L 4 19 L 13 19 L 13 18 L 5 18 Z"/></symbol>
+<symbol id="i-document-print" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="m5 3v1 4h-2v1 7h1 3v2 1h8v-1-2h4v-1-6-1h-2v-4-1h-12m1 1h10v4h-1v-1h-8v1h-1v-4m1 1v1h8v-1h-8m-3 4h14v6h-2v-2h-10v2h-2v-6m10 1v1h3v-1h-3m-6 6h6v2h-6v-2" /></symbol>
 <symbol id="i-document-send" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 20 2 L 2 10 L 6 13 L 6 20 L 10 16.5 L 15 20 L 20 2 z M 17.140625 4.8828125 L 7 18 L 7 12.849609 L 17.140625 4.8828125 z M 14.912109 5.3632812 L 6.4003906 12.050781 L 3.9824219 10.236328 L 14.912109 5.3632812 z M 17.912109 5.7832031 L 14.443359 18.273438 L 10.871094 15.640625 L 17.912109 5.7832031 z " /></symbol>
 <symbol id="i-draw-brush" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M19.513672 4.00781A2 9 45 0 0 12.06836 9.105469 2 9 45 0 0 8.525391 13.21875c1.07606.34264 1.915172 1.181743 2.257812 2.257812A2 9 45 0 0 14.896484 11.933594 2 9 45 0 0 19.845703 4.15625 2 9 45 0 0 19.513672 4.00781M8 14.664062C3.99999 15.735863 7 18.26795 4 20c4.00339 0 6-2.00082 6-3.335938 0-.66488.0676-1.88944-2-2z" transform="translate(-.99999-.99999)" /></symbol>
 <symbol id="i-draw-cuboid" viewBox="0 0 22 22"><g fill="currentColor"><path d="m11 21.587891c0.7415-0.4706 7e-3 1.8e-5 0.78125-0.488282l8.21875-5.46875v-8.8125-0.40625c-1.14882-0.7517-0.22209-0.1443-0.75-0.5l-7.34375-4.90625c-0.89535-0.5962-8e-3 5e-5 -0.90625-0.59375-8.02331 5.3242-6.05377 4.0138-8.375 5.5625-0.63161 0.4616-0.11719 0.09495-0.625 0.46875v0.375 7.59375 1.21875c2.3238 1.5467 0.33991 0.2266 0.5625 0.375l7.65625 5.09375 0.40625 0.25c0.28276 0.182-1.22337-0.790818 0.375 0.238282zm0.5-1.519532v-7.75l0.0625-0.09375 0.21875-0.125 7.21875-4.8125v7.78125zm-1 0-7.5-5v-7.625l7.5 5zm0.375-8.59375-7.3125-4.875 7.4375-4.96875 7.34375 4.875-7.125 4.75z" fill="currentColor"/><path d="m11.417969 20.125c0.01267 0 1.749375-1.147228 3.859375-2.548828l3.835937-2.548828v-3.957032c0-2.1774-0.01129-3.958984-0.02539-3.958984-0.01408 0-1.750785 1.148535-3.859375 2.552734l-3.833984 2.552735v3.955078c0 2.1748 0.01074 3.953125 0.02344 3.953125z" fill="currentColor" fill-opacity=".2"/><path d="m10.910156 11.605469c0.11473-0.0047 7.682972-5.111297 7.638672-5.154297-0.02192-0.0211-1.721544-1.164563-3.777344-2.539063s-3.749471-2.492421-3.763672-2.482421c-0.64001 0.4148-7.602374 5.125437-7.609374 5.148437-0.01503 0.0498 7.427418 5.027344 7.511718 5.027344z" fill="currentColor" fill-opacity=".4"/><path d="m10.572266 20.1875c0.0126 0 0.02416-1.751125 0.02344-3.890625l-2e-3 -3.888672-3.832031-2.564453c-2.10711-1.41-3.835797-2.566406-3.841797-2.566406-0.0064-0.0017-0.01172 1.752737-0.01172 3.898437v3.900391l3.820358 2.55664c2.10146 1.4055 3.83115 2.554688 3.84375 2.554688z" fill="currentColor" fill-opacity=".6"/></g></symbol>
@@ -463,6 +485,7 @@
 <symbol id="i-user" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 11 3 A 3.9999902 4.0000296 0 0 0 7 7 A 3.9999902 4.0000296 0 0 0 11 11 A 3.9999902 4.0000296 0 0 0 15 7 A 3.9999902 4.0000296 0 0 0 11 3 z M 11 4 A 3 3.0000296 0 0 1 14 7 A 3 3.0000296 0 0 1 11 10 A 3 3.0000296 0 0 1 8 7 A 3 3.0000296 0 0 1 11 4 z M 11 12 A 7.9999504 8.0000296 0 0 0 3.0722656 19 L 4.0800781 19 A 6.9999604 7.0000296 0 0 1 11 13 A 6.9999604 7.0000296 0 0 1 17.921875 19 L 18.929688 19 A 7.9999504 8.0000296 0 0 0 11 12 z " /></symbol>
 <symbol id="i-view-filter" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 5 3 L 4 4 L 4 5 L 4 5.3046875 L 9 12.367188 L 9 16 L 9 16.039062 L 12.990234 19 L 13 19 L 13 12.367188 L 18 5.3046875 L 18 4 L 17 3 L 5 3 z M 5 4 L 17 4 L 17 4.9882812 L 12.035156 12 L 12 12 L 12 12.048828 L 12 13 L 12 17.019531 L 10 15.535156 L 10 13 L 10 12.048828 L 10 12 L 9.9648438 12 L 5 4.9882812 L 5 4 z M 6 5 L 8 8 L 8 6 L 10 5 L 6 5 z " /></symbol>
 <symbol id="i-view-history" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="m11 3c-4.431998 0-8 3.568002-8 8 0 4.431998 3.568002 8 8 8 4.431998 0 8-3.568002 8-8 0-4.431998-3.568002-8-8-8m0 1c3.877999 0 7 3.122001 7 7 0 3.877999-3.122001 7-7 7-3.877999 0-7-3.122001-7-7 0-3.877999 3.122001-7 7-7m-1 1v7h1 5v-1h-5v-6h-1" /></symbol>
+<symbol id="i-view-list-details" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 3 3 L 3 10 L 10 10 L 10 3 L 3 3 z M 4 4 L 9 4 L 9 9 L 4 9 L 4 4 z M 12 4 L 12 5 L 19 5 L 19 4 L 12 4 z M 12 8 L 12 9 L 19 9 L 19 8 L 12 8 z M 3 12 L 3 19 L 10 19 L 10 12 L 3 12 z M 12 13 L 12 14 L 16 14 L 16 13 L 12 13 z M 12 17 L 12 18 L 16 18 L 16 17 L 12 17 z " /></symbol>
 <symbol id="i-view-refresh" viewBox="0 0 22 22"><path d="m11 3a8 8 0 0 0-7.9277344 7h1.0058594a7 7 0 0 1 6.921875-6 7 7 0 0 1 6.320312 4h-3.320312v1h5v-1-4h-1v3.1679688a8 8 0 0 0-7-4.1679688zm6.921875 9a7 7 0 0 1-6.921875 6 7 7 0 0 1-6.3105469-4h3.3105469v-1h-5v1 4h1v-3.195312a8 8 0 0 0 7 4.195312 8 8 0 0 0 7.927734-7h-1.005859z" fill="currentColor"/></symbol>
 <symbol id="i-view-sort" viewBox="0 0 22 22"><g transform="matrix(3.7795276,0,0,3.7795276,0,-1100.5196)" fill="currentColor"><path transform="matrix(.26458333 0 0 .26458333 0 291.17915)" d="m 15,10 v 7.085938 L 12.707031,14.792969 12,15.5 15.5,19 19,15.5 18.292969,14.792969 16,17.085938 V 10 Z"/><path d="m0.79374999 291.9729v0.26458h1.8520833v-0.26458z"/><path d="m0.79374999 292.76665v0.26458h1.3229167v-0.26458z"/><path d="m0.79374999 293.5604v0.26458h1.8520833v-0.26458z"/><path d="m0.79375004 296.20623v-0.26458h1.8520833v0.26458z"/><path d="m0.79375 295.41248v-0.26458h1.8520833v0.26458z"/><path d="m0.79374997 294.61873v-0.26458h1.8520833v0.26458z"/><path d="m3.175 294.61873v-1.87482l-0.6066814 0.60668-0.1870686-0.18707 0.9260416-0.92604 0.9260417 0.92604-0.1870686 0.18707-0.6066814-0.60668v1.87482z"/></g></symbol>
 <symbol id="i-view-statistics" viewBox="0 0 22 22"><path style="fill:currentColor;fill-opacity:1;stroke:none" d="M 15 3 L 15 19 L 19 19 L 19 3 L 15 3 z M 9 10 L 9 19 L 13 19 L 13 10 L 9 10 z M 3 14 L 3 19 L 7 19 L 7 14 L 3 14 z " /></symbol>
@@ -673,6 +696,56 @@ window.adminViews = ui => {
         card('Esperando aprovação', state.queue ? waiting() : '…', waiting() ? 'conferir agora' : 'nada pendente', () => go({ name: 'queue' }))),
       h('div', { class: 'charts' }, ...GROUPS.map(bars), recent)
     ].filter(Boolean);
+  }
+
+  // ===========================================================================
+  // DIRETORIA: resumo só para consulta, pronto para imprimir
+  // ===========================================================================
+
+  const OUT = ['Manutenção', 'Ausente', 'Inativo'];
+
+  function boardView() {
+    const n = value => value.toLocaleString('pt-BR');
+    const share = (part, all) => (all ? Math.round(100 * part / all) + '% das unidades' : '—');
+    const rows = new Map();
+    const total = { items: 0, all: 0, active: 0, rented: 0, out: 0 };
+    const attention = [];
+    app.items.forEach(item => {
+      if (!rows.has(item.category)) rows.set(item.category, { items: 0, all: 0, active: 0, rented: 0, out: 0 });
+      const groups = new Map();
+      const sums = [rows.get(item.category), total];
+      sums.forEach(r => { r.items++; });
+      item.stock.forEach(s => {
+        const key = s.situation === 'Ativo' ? 'active' : s.situation === 'Locado' ? 'rented' : 'out';
+        sums.forEach(r => { r.all += s.qty; r[key] += s.qty; });
+        if (key !== 'out') return;
+        const where = s.situation + ' · ' + s.place;
+        if (!groups.has(where)) groups.set(where, { qty: 0, situation: s.situation, details: [] });
+        const g = groups.get(where);
+        g.qty += s.qty;
+        if (s.label || s.note) g.details.push([s.label, s.note].filter(Boolean).join(': '));
+      });
+      groups.forEach((g, where) => attention.push({ item, where, qty: g.qty, situation: g.situation, details: g.details }));
+    });
+    attention.sort((a, b) => OUT.indexOf(a.situation) - OUT.indexOf(b.situation) || byName(a.item.label, b.item.label));
+    const card = (label, value, note) => h('div', { class: 'glass kpi' }, h('small', { textContent: label }), h('strong', { textContent: n(value) }), h('span', { textContent: note }));
+    const line = (name, r, kind) => h('tr', { class: kind }, h('td', { textContent: name }), h('td', { class: 'wide', textContent: n(r.items) }), h('td', { textContent: n(r.all) }), h('td', { textContent: n(r.active) }),
+      h('td', { class: 'wide', textContent: n(r.rented) }), h('td', { textContent: n(r.out) }));
+    const sorted = Array.from(rows).sort((a, b) => b[1].all - a[1].all || byName(a[0], b[0]));
+
+    return h('div', { class: 'home dash board' },
+      h('div', { class: 'hello' }, h('h1', { textContent: 'Diretoria' }), h('p', { textContent: 'Resumo do inventário, só para consulta. Dados de ' + when(new Date(app.loadedAt).toISOString()) + '.' })),
+      h('div', { class: 'kpis' }, card('Unidades', total.all, n(total.items) + ' equipamentos'), card('Ativas', total.active, share(total.active, total.all)),
+        card('Locadas', total.rented, share(total.rented, total.all)), card('Fora de uso', total.out, 'manutenção, ausentes e inativas')),
+      h('div', { class: 'acts noprint' }, app.items.length ? button('Exportar tudo em CSV', () => exportCsv(app.items.map(item => ({ item })), () => true), 'slim', 'document-export') : null,
+        button('Imprimir ou salvar em PDF', () => window.print(), 'slim', 'document-print'), button('Ver histórico', () => go({ name: 'history' }), 'slim', 'view-history')),
+      h('section', { class: 'glass chart', 'aria-label': 'Por categoria' }, h('h2', { textContent: 'Por categoria' }), sorted.length ? h('table', { class: 'after sum' },
+        h('thead', {}, h('tr', {}, h('th', { textContent: 'Categoria' }), h('th', { class: 'wide', textContent: 'Equipamentos' }), h('th', { textContent: 'Unidades' }), h('th', { textContent: 'Ativas' }), h('th', { class: 'wide', textContent: 'Locadas' }), h('th', { textContent: 'Fora de uso' }))),
+        h('tbody', {}, ...sorted.map(([name, r]) => line(name, r, '')), line('Total', total, 'total'))) : h('p', { class: 'dim small', textContent: 'O inventário está vazio.' })),
+      h('section', { class: 'glass chart', 'aria-label': 'Precisa de atenção' }, h('h2', { textContent: 'Precisa de atenção' + (attention.length ? ' (' + units(total.out) + ')' : '') }),
+        attention.length ? h('ul', { class: 'list' }, ...attention.map(a => h('li', {}, h('button', { type: 'button', class: 'hit', onclick: () => go({ name: 'item', item: a.item.id, back: 'board' }) },
+          h('span', { class: 'txt' }, a.item.label, h('small', { textContent: a.where }), a.details.length ? h('small', { textContent: a.details.join(' · ') }) : null), h('span', { class: 'count', textContent: n(a.qty) })))))
+          : h('p', { class: 'dim small', textContent: 'Nenhuma unidade em manutenção, ausente ou inativa.' })));
   }
 
   // ===========================================================================
@@ -1025,8 +1098,8 @@ window.adminViews = ui => {
   }
 
   return {
-    views: { home: dashView, queue: queueView, review: reviewView, team: teamView, history: historyView },
-    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item']],
+    views: { home: dashView, board: boardView, queue: queueView, review: reviewView, team: teamView, history: historyView },
+    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['board', 'view-list-details', 'Diretoria', ['board']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item']],
       ['team', 'system-users', 'Equipe', ['team']], ['send', 'document-send', 'Enviar', ['send', 'pick', 'form', 'mine']]],
     start, waiting, exportCsv, loadQueue
   };
@@ -1508,6 +1581,7 @@ window.adminViews = ui => {
   function dock() {
     const tasks = app.admin ? admin.dock : DOCK;
     $('dock').style.setProperty('--tasks', tasks.length);
+    $('dock').classList.toggle('many', tasks.length > 5);
     const waiting = app.data.mine.filter(e => e.situacao === 'PENDENTE').length;
     $('dock').replaceChildren(...tasks.map(([name, iconName, text, views]) => h('button', {
       type: 'button', class: 'task', 'aria-current': views.includes(app.view.name) ? 'page' : 'false', onclick: () => go({ name })
@@ -1730,7 +1804,7 @@ window.adminViews = ui => {
       h('div', { class: 'actions' }, item.loose > 0 && act('CONTAGEM', TYPES.CONTAGEM.name), act('ENTRADA', TYPES.ENTRADA.name), act('MUDANCA', TYPES.MUDANCA.name),
         app.admin && button('Ver histórico', () => go({ name: 'history', item: item.id }), '', 'view-history')),
       h('p', { class: 'dim small', style: 'margin-top:14px', textContent: 'Dados de ' + when(new Date(app.loadedAt).toISOString()) + '. O que você envia muda aqui depois da aprovação.' })
-    ], { back: { name: 'find' } });
+    ], { back: { name: v.back === 'board' && app.admin ? 'board' : 'find' } });
   }
 
   const subject = (item, extra) => h('div', { class: 'subject' }, h('span', { class: 'app', style: 'background:var(--view);color:var(--link);box-shadow:none' }, icon(item.icon)),
