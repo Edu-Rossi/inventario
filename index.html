@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-vTmXISPNyIkY0zk2nliVus1wPPUWX6bgzxHyYrRCXsk=' 'sha256-XizRLTHogXQVC8aJtSNEb+XTyWdXWg/auMEwUu1E7hQ='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-u7ig28o2YqhfcIb9oE4pZcQ6bIjqTEPQoeMTQF5cfQ0=' 'sha256-8xKBPPTIErNvZXFjaWgaaUzanC7Z/kJDYx/JpxSBm2o='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -566,7 +566,7 @@
 <script>
 window.adminViews = ui => {
   'use strict';
-  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession } = ui;
+  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject } = ui;
 
   const ADMIN = 'Administrador';
   const EMPLOYEE = 'Funcionário';
@@ -1033,6 +1033,103 @@ window.adminViews = ui => {
   }
 
   // ===========================================================================
+  // CORRIGIR DADOS
+  // ===========================================================================
+
+  const tidy = text => String(text || '').replace(/\s+/g, ' ').trim();
+
+  /** Corrige o que foi digitado errado no cadastro. Vale na hora; quantidade, lugar e situação têm as telas delas. */
+  function fixView(v) {
+    const item = app.byId.get(v.item);
+    if (!item) return win('Corrigir dados', nothing('Este equipamento não está mais no inventário', 'Ele pode ter sido removido.'), { back: { name: 'find' } });
+    const back = v.from === 'form' ? { name: 'form', type: 'MUDANCA', item: item.id } : { name: 'item', item: item.id };
+    const limits = app.data.limits;
+    const key = 'corrigir|' + item.id;
+    // "antes" fica guardado com o rascunho: é por ele que o servidor sabe se outra pessoa mudou o mesmo dado.
+    const f = app.drafts[key] || {
+      antes: { equipamento: item.name, marca: item.brand, modelo: item.model, categoria: item.category },
+      dados: { equipamento: item.name, marca: item.brand, modelo: item.model, categoria: item.category }, unidades: {}, motivo: ''
+    };
+    const problem = h('div');
+    const summary = h('p', { role: 'status' });
+    const save = h('button', { class: 'btn main', form: 'form' }, icon('checkmark'), 'Salvar correção');
+    let saving = false;
+
+    const differs = (now, before) => Object.keys(before).filter(k => tidy(now[k]) !== tidy(before[k]));
+    function sync() {
+      const names = { equipamento: 'nome', marca: 'marca', modelo: 'modelo', categoria: 'categoria' };
+      const changes = differs(f.dados, f.antes).map(k => names[k]);
+      const touched = Object.values(f.unidades).map(u => differs(u, u.antes));
+      const labels = touched.filter(k => k.includes('patrimonio')).length;
+      const notes = touched.filter(k => k.includes('observacao')).length;
+      if (labels) changes.push(labels === 1 ? 'etiqueta' : labels + ' etiquetas');
+      if (notes) changes.push(notes === 1 ? 'observação' : notes + ' observações');
+      const empty = !tidy(f.dados.equipamento) ? 'O nome não pode ficar em branco.'
+        : Object.values(f.unidades).some(u => u.antes.patrimonio && !tidy(u.patrimonio)) ? 'A etiqueta não pode ficar em branco.' : '';
+      if (!saving) { if (changes.length) app.drafts[key] = f; else delete app.drafts[key]; }
+      summary.textContent = empty || (changes.length ? 'Vai mudar: ' + changes.join(', ') + '.' : 'Mude o que está errado.');
+      summary.className = empty || !changes.length ? 'dim' : '';
+      save.disabled = saving || !!empty || !changes.length;
+    }
+    const field = (caption, target, name, max, area) => h('label', { class: 'field' }, h('span', { class: 'cap', textContent: caption }),
+      h(area ? 'textarea' : 'input', { class: 'in', name, value: target[name], maxLength: max, autocomplete: 'off', oninput: e => { target[name] = e.target.value; problem.replaceChildren(); sync(); } }));
+
+    const categories = app.data.lists.categories;
+    const category = h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Categoria' }), h('select', { class: 'in', name: 'categoria', onchange: e => { f.dados.categoria = e.target.value; sync(); } },
+      ...(categories.includes(f.dados.categoria) ? categories : [f.dados.categoria, ...categories]).map(c => h('option', { value: c, textContent: c, selected: c === f.dados.categoria }))));
+
+    const unitBox = h('div');
+    const rows = item.stock.slice().sort((a, b) => byName(a.label, b.label) || b.qty - a.qty);
+    const first = rows.length === 1 ? rows[0].id : v.unit || '';
+    function drawUnit(id) {
+      const s = item.stock.find(x => x.id === id);
+      if (!s) { unitBox.replaceChildren(); return; }
+      if (!f.unidades[id]) f.unidades[id] = { patrimonio: s.label, observacao: s.note, antes: { patrimonio: s.label, observacao: s.note } };
+      const u = f.unidades[id];
+      unitBox.replaceChildren(...[s.label && field('Etiqueta', u, 'patrimonio', limits.label), field('Observação', u, 'observacao', limits.note, true)].filter(Boolean));
+    }
+    const unit = h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Etiqueta ou observação errada?' }), h('select', { class: 'in', name: 'unidade', onchange: e => drawUnit(e.target.value) },
+      h('option', { value: '', textContent: 'Escolha a unidade', selected: !first }),
+      ...rows.map(s => h('option', { value: s.id, selected: s.id === first, textContent: (s.label || units(s.qty)) + ' · ' + s.situation + ' · ' + s.place }))));
+    drawUnit(first);
+
+    const say = text => { problem.replaceChildren(h('div', { class: 'tip err', role: 'alert' }, icon('data-error'), h('div', { textContent: text }))); problem.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+
+    async function submit(event) {
+      event.preventDefault();
+      if (saving || save.disabled) return;
+      const page = app.view;
+      const unidades = Object.entries(f.unidades).filter(([, u]) => differs(u, u.antes).length).map(([id, u]) => Object.assign({ id_registro: id }, u));
+      saving = true;
+      await busy(save, 'Salvando…', async () => {
+        const r = await ask('corrigir', { id_item: item.id, dados: Object.assign({ antes: f.antes }, f.dados), unidades, motivo: f.motivo });
+        if (!app.data) return; // sessão vencida: o rascunho continua guardado
+        const here = () => app.view === page;
+        if (r.ok || r.code === 'MUDOU') {
+          delete app.drafts[key];
+          await refresh(true);
+          if (!app.data) return;
+          if (r.ok) { osd('data-success', 'Correção salva', r.message); loadEvents(); loadQueue(); ask('redesenhar'); if (here()) go(back, true); return; }
+          osd('data-warning', 'A correção não foi salva', r.message);
+          if (here()) render();
+          return;
+        }
+        if (here()) say(r.message); else osd('data-warning', 'A correção não foi salva', r.message);
+      });
+      saving = false;
+      if (app.data && app.view === page && save.isConnected) sync();
+    }
+
+    const form = h('form', { id: 'form', onsubmit: submit, noValidate: true }, subject(item),
+      h('div', { class: 'tip' }, icon('dialog-information'), h('div', { textContent: 'A correção vale na hora, para todas as unidades deste equipamento, e fica no histórico com o seu nome.' })),
+      field('Nome do equipamento', f.dados, 'equipamento', limits.name),
+      h('div', { class: 'duo' }, field('Marca', f.dados, 'marca', limits.name), field('Modelo', f.dados, 'modelo', limits.name)),
+      category, unit, unitBox, field('Motivo (opcional)', f, 'motivo', limits.note, true), problem);
+    sync();
+    return win('Corrigir dados', form, { back, full: true, foot: h('footer', { class: 'foot' }, summary, save) });
+  }
+
+  // ===========================================================================
   // EQUIPE
   // ===========================================================================
 
@@ -1140,8 +1237,8 @@ window.adminViews = ui => {
   }
 
   return {
-    views: { home: dashView, board: boardView, queue: queueView, review: reviewView, team: teamView, history: historyView },
-    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['board', 'view-list-details', 'Diretoria', ['board']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item']],
+    views: { home: dashView, board: boardView, queue: queueView, review: reviewView, fix: fixView, team: teamView, history: historyView },
+    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['board', 'view-list-details', 'Diretoria', ['board']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item', 'fix']],
       ['team', 'system-users', 'Equipe', ['team']], ['send', 'document-send', 'Enviar', ['send', 'pick', 'form', 'mine']]],
     start, waiting, exportCsv, loadQueue
   };
@@ -1165,7 +1262,7 @@ window.adminViews = ui => {
   const TYPES = {
     CONTAGEM: { name: 'Contagem de estoque', short: 'Contagem', icon: 'estoque-contar', hint: 'Quantidade total contada no local', ask: 'Qual equipamento você contou?' },
     ENTRADA: { name: 'Adicionar ao estoque', short: 'Adição', icon: 'estoque-adicionar', hint: 'Unidades novas de um equipamento já catalogado', ask: 'Qual equipamento você vai adicionar?' },
-    MUDANCA: { name: 'Mudou de lugar ou situação', short: 'Mudança', title: 'Mudança', icon: 'transform-move', hint: 'Outro local, manutenção, locação…', ask: 'O que mudou?' },
+    MUDANCA: { name: 'Mudou de lugar ou situação', short: 'Mudança', title: 'Mudança', icon: 'transform-move', hint: 'Outro local, manutenção, locação…', adminHint: 'Outro local, manutenção ou dados errados', ask: 'O que mudou?' },
     ITEM_NOVO: { name: 'Equipamento novo', short: 'Item novo', icon: 'tag-new', hint: 'Ainda não está catalogado' }
   };
   const STATES = {
@@ -1596,7 +1693,7 @@ window.adminViews = ui => {
   }
 
   /** Atualiza os dados sem tirar a pessoa de onde ela está. */
-  const TYPING = ['form', 'review', 'team', 'password', 'history']; // telas em que redesenhar atrapalharia
+  const TYPING = ['form', 'fix', 'review', 'team', 'password', 'history']; // telas em que redesenhar atrapalharia
   /**
    * Mostra os dados novos na tela aberta. Quem está pesquisando ou escolhendo um filtro fica com o
    * texto, o foco e o teclado do celular: só os resultados são refeitos.
@@ -1685,7 +1782,7 @@ window.adminViews = ui => {
 
   /** O que as telas dos administradores (AppAdmin) usam daqui. */
   function uiForAdmin() {
-    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession };
+    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject };
   }
 
   function render(keepScroll) {
@@ -1693,7 +1790,7 @@ window.adminViews = ui => {
     const old = $('work').querySelector('.body, .home');
     const top = keepScroll && old ? old.scrollTop : 0;
     const name = viewOf(app.view.name) ? app.view.name : 'home';
-    document.body.className = name === 'home' ? '' : 'window' + (name === 'form' || name === 'review' ? ' form' : '');
+    document.body.className = name === 'home' ? '' : 'window' + (['form', 'fix', 'review'].includes(name) ? ' form' : '');
     $('work').replaceChildren(viewOf(name)(app.view));
     dock();
     const box = $('work').querySelector('.body, .home');
@@ -1828,7 +1925,7 @@ window.adminViews = ui => {
 
   function sendView() {
     return win('Enviar', h('ul', { class: 'list' }, ...Object.keys(TYPES).map(type => h('li', {}, h('button', { type: 'button', class: 'hit', style: 'min-height:72px', onclick: () => begin(type) },
-      h('span', { class: 'app ' + type }, icon(TYPES[type].icon)), h('span', { class: 'txt' }, h('b', { textContent: TYPES[type].name }), h('small', { textContent: TYPES[type].hint })), icon('go-next'))))));
+      h('span', { class: 'app ' + type }, icon(TYPES[type].icon)), h('span', { class: 'txt' }, h('b', { textContent: TYPES[type].name }), h('small', { textContent: (app.admin && TYPES[type].adminHint) || TYPES[type].hint })), icon('go-next'))))));
   }
 
   const titleOf = type => TYPES[type].title || TYPES[type].name;
@@ -1886,6 +1983,7 @@ window.adminViews = ui => {
         h('div', {}, key, ...Array.from(g.notes, n => h('small', { textContent: n })), g.labels.length ? h('div', { class: 'tags' }, ...g.labels.sort(byName).map(l => h('span', { textContent: l }))) : null),
         h('b', { textContent: g.qty })))),
       h('div', { class: 'actions' }, item.loose > 0 && act('CONTAGEM', TYPES.CONTAGEM.name), act('ENTRADA', TYPES.ENTRADA.name), act('MUDANCA', TYPES.MUDANCA.name),
+        app.admin && button('Corrigir dados', () => go({ name: 'fix', item: item.id, from: 'item' }), '', 'tools'),
         app.admin && button('Ver histórico', () => go({ name: 'history', item: item.id }), '', 'view-history')),
       h('p', { class: 'dim small', style: 'margin-top:14px', textContent: 'Dados de ' + when(new Date(app.loadedAt).toISOString()) + '. O que você envia muda aqui depois da aprovação.' })
     ], { back: { name: v.back === 'board' && app.admin ? 'board' : 'find' } });
@@ -2135,7 +2233,9 @@ window.adminViews = ui => {
       draw('');
       if (item.stock.length === 1 && item.stock[0].qty === 1) { f.quantidade = '1'; number.value = '1'; }
       drawAfter();
-      return [subject(item), h('div', { class: 'field' }, h('span', { class: 'cap', textContent: item.loose ? 'Quais unidades mudaram?' : 'Qual etiqueta mudou?' }),
+      const fix = app.admin && h('div', { class: 'tip' }, icon('tools'), h('div', {}, 'Nome, marca, modelo, categoria ou etiqueta errados?', h('br'),
+        button('Corrigir dados', () => go({ name: 'fix', item: item.id, unit: f.id_registro, from: 'form' }), 'slim')));
+      return [subject(item), fix, h('div', { class: 'field' }, h('span', { class: 'cap', textContent: item.loose ? 'Quais unidades mudaram?' : 'Qual etiqueta mudou?' }),
         rows.length > 12 && searchBox('Número da etiqueta', '', draw), list), after];
     }
 
