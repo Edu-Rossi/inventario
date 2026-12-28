@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-16p0eU6wWnoy/xUaIBkUPQ7uuVracbOrvf8OH11IX6I=' 'sha256-r9kLtPZUP6SyHGDWwTgStl8eQqZfiIHab7SPtUSBbtg=' 'sha256-OzLr+lyGef+kgYAWT0LqYNPgVbfrdQcn3AaALZ7hQEc='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-16p0eU6wWnoy/xUaIBkUPQ7uuVracbOrvf8OH11IX6I=' 'sha256-vTmXISPNyIkY0zk2nliVus1wPPUWX6bgzxHyYrRCXsk=' 'sha256-XizRLTHogXQVC8aJtSNEb+XTyWdXWg/auMEwUu1E7hQ='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -566,7 +566,7 @@
 <script>
 window.adminViews = ui => {
   'use strict';
-  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh } = ui;
+  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession } = ui;
 
   const ADMIN = 'Administrador';
   const EMPLOYEE = 'Funcionário';
@@ -576,11 +576,16 @@ window.adminViews = ui => {
   // CONVERSA COM O SERVIDOR
   // ===========================================================================
 
-  /** Falha de rede vira resposta, e sessão vencida volta para a entrada. */
+  /**
+   * Falha de rede vira resposta, e sessão vencida volta para a entrada. Se a pessoa sair antes da
+   * resposta, a espera não termina nunca: nada do que viria depois acontece na conta de quem entrar.
+   */
   async function ask(action, data) {
+    const same = sameSession();
     let r;
     try { r = await call(action, data); } catch (e) { r = { ok: false, code: 'REDE', message: 'Não consegui falar com o servidor. Confira a internet e tente de novo.' }; }
-    if (r.code === 'SESSAO' && app.data) leave(r.message);
+    if (!same()) return new Promise(() => {});
+    if (r.code === 'SESSAO') leave(r.message);
     return r;
   }
 
@@ -620,10 +625,15 @@ window.adminViews = ui => {
   let settleTimer = 0;
   function settle() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(async () => { await refresh(true); if (app.data) loadEvents(); if (app.data) ask('redesenhar'); }, 1200);
+    const same = sameSession();
+    settleTimer = setTimeout(async () => {
+      if (same()) await refresh(true);
+      if (same()) { loadEvents(); ask('redesenhar'); }
+    }, 1200);
   }
 
   function start() {
+    loadingQueue = null; // um pedido da sessão anterior não vale para esta
     Object.assign(state, { queue: null, queueAt: 0, events: null, team: null, review: null });
     loadQueue();
     loadEvents();
@@ -873,7 +883,7 @@ window.adminViews = ui => {
       timer = setTimeout(async () => {
         const r = await ask('revisar', { id: now.view.id, tipo: now.type, dados: now.data });
         if (!app.data || mine !== turn) return;
-        now.preview = r.ok ? r : { lines: [], total: null, warnings: [], similar: [], missing: 0, error: r.message, signature: '' };
+        now.preview = r.ok ? r : { lines: [], total: null, warnings: [], similar: [], missing: 0, returned: 0, error: r.message, signature: '' };
         drawResult();
       }, wait);
     }
@@ -896,11 +906,14 @@ window.adminViews = ui => {
             h('tr', { class: 'total' }, h('td', { textContent: 'Total do equipamento' }), h('td', { textContent: p.total[0] }), h('td', {}, h('b', { textContent: p.total[1] }))))));
       } else parts.push(h('div', { class: 'tip ok' }, icon('checkmark'), h('div', { textContent: 'O estoque não muda: a contagem confirma o saldo atual.' })));
       p.warnings.forEach(w => parts.push(h('div', { class: 'tip warn' }, icon('data-warning'), h('div', { textContent: w }))));
-      if (p.missing) {
-        const name = 'faltou' + Date.now();
-        const option = (value, text) => h('label', { class: 'pick' }, h('input', { type: 'radio', name, checked: (now.data.faltantes || '') === value, onchange: () => change(now.type, Object.assign({}, now.data, { faltantes: value })) }), h('span', { textContent: text }));
-        parts.push(h('fieldset', { class: 'field' }, h('legend', { textContent: 'E o que faltou na contagem?' }), option('', 'Diminuir o saldo: não existem mais'), option('AUSENTE', 'Marcar como Ausente: ainda vamos procurar')));
-      }
+      /** Pergunta que muda o resultado: a resposta fica em um campo do envio. */
+      const choose = (key, legend, options) => {
+        const name = key + Date.now();
+        parts.push(h('fieldset', { class: 'field' }, h('legend', { textContent: legend }), ...options.map(([value, text]) => h('label', { class: 'pick' },
+          h('input', { type: 'radio', name, checked: (now.data[key] || '') === value, onchange: () => change(now.type, Object.assign({}, now.data, { [key]: value })) }), h('span', { textContent: text })))));
+      };
+      if (p.missing) choose('faltantes', 'E o que faltou na contagem?', [['', 'Diminuir o saldo: não existem mais'], ['AUSENTE', 'Marcar como Ausente: ainda vamos procurar']]);
+      if (p.returned) choose('reaparecidas', 'E o que sobrou na contagem?', [['', 'Somar ao total: são outras unidades'], ['AUSENTE', 'Trazer de volta ' + units(p.returned) + (p.returned === 1 ? ' que estava' : ' que estavam') + ' como Ausente']]);
       if (now.type === 'ITEM_NOVO' && p.similar.length) {
         const labelled = (now.data.patrimonios || []).length > 0;
         const link = (s, type) => () => change(type, Object.assign({}, now.data, { id_item: s.id_item }), s);
@@ -955,14 +968,17 @@ window.adminViews = ui => {
       fix.replaceChildren(box);
     }
 
-    /** Tira da lista na hora e abre o próximo. A lista completa é conferida em seguida. */
+    /** Enquanto a resposta não vem, a pessoa pode sair daqui ou abrir outro envio. */
+    const onScreen = () => app.view.name === 'review' && !!state.review && state.review.view.id === now.view.id;
+
+    /** Tira da lista na hora e, se ele ainda está na tela, abre o próximo. A lista completa é conferida em seguida. */
     function next(title, text) {
       const list = state.queue.waiting;
       const i = list.findIndex(x => x.id === now.view.id);
       if (i >= 0) { list.splice(i, 1); state.queue.total--; }
-      state.review = null;
       osd('data-success', title, text);
-      if (app.view.name === 'review') {
+      if (onScreen()) {
+        state.review = null;
         if (list.length) openReview(list[Math.min(Math.max(i, 0), list.length - 1)], true);
         else go({ name: 'queue' }, true);
       }
@@ -978,6 +994,13 @@ window.adminViews = ui => {
       return false;
     }
 
+    /** O motivo aparece no próprio envio ou, se a pessoa já saiu dele, em um aviso. */
+    function failed(text) {
+      if (onScreen()) { say(text); return; }
+      osd('data-warning', 'Um envio não foi decidido', now.view.funcionario + ': ' + text);
+      loadQueue(); // ao voltar para ele, a prévia já é a de agora
+    }
+
     async function decide() {
       say('');
       const r = await busy(approve, 'Aprovando…', () => ask('aprovar', { id: now.view.id, tipo: now.type, dados: now.data, assinatura: now.preview.signature }));
@@ -985,7 +1008,7 @@ window.adminViews = ui => {
       if (r.ok) { next('Aprovado', r.message); return; }
       if (await uncertain(r) || !app.data) return;
       if (r.preview) { now.preview = r.preview; drawResult(); }
-      say(r.message);
+      failed(r.message);
     }
 
     const reason = h('textarea', { class: 'in', maxLength: app.data.limits.note, placeholder: 'Ex.: conte de novo, faltaram os que estão no T.I' });
@@ -994,7 +1017,7 @@ window.adminViews = ui => {
       const r = await busy(confirm, 'Recusando…', () => ask('recusar', { id: now.view.id, motivo: reason.value }));
       if (!app.data) return;
       if (r.ok) next('Envio recusado', 'O motivo aparece para ' + now.view.funcionario + '.');
-      else if (!await uncertain(r) && app.data) say(r.message);
+      else if (!await uncertain(r) && app.data) failed(r.message);
     }, 'risk');
     refusal.append(h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Por que está recusando? O funcionário vai ler.' }), reason), h('div', { class: 'acts' }, confirm));
 
@@ -1068,8 +1091,16 @@ window.adminViews = ui => {
     }
 
     // --- pessoa nova ---
-    const suggest = text => { const w = ui.username(text).split(/[^a-z0-9]+/).filter(Boolean); return (w.length > 1 ? w[0] + '.' + w[w.length - 1] : w[0] || '').slice(0, 26); };
-    let typed = false;
+    /** O mesmo que o servidor sugere: se ana.ferreira já existe, ana.ferreira2. */
+    const suggest = text => {
+      const w = ui.username(text).split(/[^a-z0-9]+/).filter(Boolean);
+      const base = (w.length > 1 ? w[0] + '.' + w[w.length - 1] : w[0] || '').slice(0, 26);
+      const taken = (state.team || []).map(p => p.usuario);
+      let free = base;
+      for (let n = 2; base && taken.includes(free); n++) free = base + n;
+      return free;
+    };
+    let typed = false; // sem mexer no usuário, quem escolhe é o servidor, que tem a lista mais nova
     const name = h('input', { class: 'in', id: 'new-name', maxLength: 60, placeholder: 'Nome e sobrenome', autocomplete: 'off', oninput: () => { if (!typed) user.value = suggest(name.value); } });
     const user = h('input', { class: 'in', id: 'new-user', maxLength: 30, placeholder: 'nome.sobrenome', autocomplete: 'off', autocapitalize: 'none', spellcheck: false, oninput: () => { typed = !!user.value; } });
     let role = EMPLOYEE;
@@ -1078,7 +1109,7 @@ window.adminViews = ui => {
     const add = h('button', { class: 'btn main' }, icon('list-add-user'), 'Adicionar e gerar PIN');
     const form = h('form', { onsubmit: async e => {
       e.preventDefault();
-      const r = await send(add, 'Adicionando…', 'pessoaNova', { nome: name.value, usuario: user.value, papel: role });
+      const r = await send(add, 'Adicionando…', 'pessoaNova', { nome: name.value, usuario: typed ? user.value : '', papel: role });
       if (r) { name.value = ''; user.value = ''; typed = false; box.open = false; }
     } }, h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Nome' }), name), h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Usuário para entrar' }), user), roles, h('div', { style: 'margin-top:16px' }, add));
     const box = h('details', { class: 'fix' }, h('summary', { textContent: 'Adicionar pessoa' }), form);
@@ -1149,6 +1180,7 @@ window.adminViews = ui => {
 
   const app = {
     token: '', keep: false, person: null, admin: false,
+    session: 0,          // muda quando alguém sai: uma resposta atrasada não vale para quem entrou depois
     data: null,          // { lists, limits, mine } do servidor
     items: [], byId: new Map(), labels: new Map(),
     view: { name: 'home' },
@@ -1201,9 +1233,13 @@ window.adminViews = ui => {
     },
     set(key, value, onlyThisTab) {
       memory[key] = value;
-      ['localStorage', 'sessionStorage'].forEach(area => { try { window[area].removeItem('inventario_' + key); } catch (e) { /* bloqueado */ } });
-      if (value === null) return;
-      try { window[onlyThisTab ? 'sessionStorage' : 'localStorage'].setItem('inventario_' + key, JSON.stringify(value)); } catch (e) { /* bloqueado */ }
+      const name = 'inventario_' + key;
+      const clear = area => { try { window[area].removeItem(name); } catch (e) { /* bloqueado */ } };
+      const area = onlyThisTab ? 'sessionStorage' : 'localStorage';
+      clear(onlyThisTab ? 'localStorage' : 'sessionStorage');
+      if (value === null) { clear(area); return; }
+      // Grava por cima, sem apagar antes: outra aba nunca encontra a fila faltando no meio do caminho.
+      try { window[area].setItem(name, JSON.stringify(value)); } catch (e) { clear(area); /* cheio ou bloqueado: vale a memória */ }
     }
   };
 
@@ -1234,6 +1270,12 @@ window.adminViews = ui => {
     return Promise.race([host.send({ acao: action, token: app.token, dados: data || {} }, stop.signal), late]).finally(() => clearTimeout(timer));
   }
 
+  /** Devolve uma função que diz, depois de uma espera, se quem pediu ainda é quem está na tela. */
+  function sameSession() {
+    const mine = app.session;
+    return () => app.session === mine;
+  }
+
   function newId() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
     return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -1244,7 +1286,8 @@ window.adminViews = ui => {
     const d = new Date(iso);
     const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
-    return (days === 0 ? 'hoje' : days === 1 ? 'ontem' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) + ', ' + time;
+    const year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'; // só aparece quando faz falta
+    return (days === 0 ? 'hoje' : days === 1 ? 'ontem' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year })) + ', ' + time;
   }
 
   /** Aviso rápido na parte de baixo, como os do Plasma. */
@@ -1469,9 +1512,10 @@ window.adminViews = ui => {
       const bad = !old.field.value ? 'Digite a senha atual.' : weak(name, one.field.value, two.field.value);
       if (bad) { say(bad); return; }
       save.disabled = true;
+      const same = sameSession();
       let r;
       try { r = await call('trocarSenha', { atual: await proof(name, old.field.value), nova: await proof(name, one.field.value) }); } catch (e) { r = { ok: false, message: 'Não consegui falar com o servidor. Tente de novo.' }; }
-      if (!app.data) return;
+      if (!same()) return;
       save.disabled = false;
       if (r.code === 'SESSAO') { leave(r.message); return; }
       if (!r.ok) { say(r.message); return; }
@@ -1481,7 +1525,17 @@ window.adminViews = ui => {
     } }, field('Senha atual', old), field('Senha nova, ' + SIZE_TEXT, one), field('Repita a senha nova', two), capsNote(), problem, h('div', { style: 'margin-top:18px' }, save)));
   }
 
+  /** Esquece o que a pessoa preencheu e pesquisou, para quem entrar depois não ver. */
+  function forget() {
+    app.drafts = {};
+    app.last.categoria = '';
+    Object.assign(filters, { query: '', category: '', place: '', situation: '', sort: false });
+  }
+
+  /** Volta para a entrada. Se foi só a sessão que venceu, a mesma pessoa ainda encontra o que preencheu. */
   function leave(message) {
+    app.session++;
+    refreshing = flushing = false;
     app.token = '';
     app.admin = false;
     app.data = null;
@@ -1505,8 +1559,9 @@ window.adminViews = ui => {
       $('lock-box').replaceChildren(h('div', { class: 'glassbox' }, h('p', { textContent: r.message }), h('div', { style: 'margin-top:16px' }, button('Tentar de novo', () => start(), 'main', 'view-refresh'))));
       return undefined;
     }
+    if (app.person && app.person.id !== r.person.id) forget();
     take(r);
-    app.outbox = store.get('fila_' + app.person.id) || [];
+    showQueue(queueOf(app.person.id));
     app.last.localidade = store.get('lugar') || '';
     if (app.data.lists.locations.indexOf(app.last.localidade) < 0) app.last.localidade = '';
     screen(false);
@@ -1514,6 +1569,8 @@ window.adminViews = ui => {
     $('title').textContent = app.admin ? 'Administração' : 'Inventário';
     if (app.admin) admin.start();
     go({ name: 'home' }, true);
+    const unfinished = app.outbox.find(held);
+    if (unfinished) osd('document-send', 'Falta enviar o que você preencheu', unfinished.resumo, { text: 'Continuar', run: () => redo(unfinished.tipo, unfinished.dados, unfinished.id_cliente) });
     flushOutbox();
     return undefined;
   }
@@ -1540,20 +1597,33 @@ window.adminViews = ui => {
 
   /** Atualiza os dados sem tirar a pessoa de onde ela está. */
   const TYPING = ['form', 'review', 'team', 'password', 'history']; // telas em que redesenhar atrapalharia
+  /**
+   * Mostra os dados novos na tela aberta. Quem está pesquisando ou escolhendo um filtro fica com o
+   * texto, o foco e o teclado do celular: só os resultados são refeitos.
+   */
+  function update() {
+    const field = $('work').querySelector('.search input');
+    const active = document.activeElement;
+    if (TYPING.includes(app.view.name)) dock();
+    else if (field && (field.value || (active && active.matches('input, select') && $('work').contains(active)))) { field.dispatchEvent(new Event('input')); dock(); }
+    else render(true);
+  }
+
   let refreshing = false;
   async function refresh(quiet) {
     if (refreshing || !app.data) return;
     refreshing = true;
     $('refresh').classList.add('busy');
+    const same = sameSession();
     let r;
     try { r = await call('inicio'); } catch (e) { r = { ok: false, code: 'REDE' }; }
+    if (!same()) return; // os dados são de quem saiu
     refreshing = false;
-    if (!app.data) return;
     $('refresh').classList.remove('busy');
     if (r.code === 'SESSAO') { leave(r.message); return; }
     if (!r.ok) { if (!quiet) osd('network-disconnect', 'Não consegui atualizar', 'Confira a internet e tente de novo.'); return; }
     take(r);
-    if (!TYPING.includes(app.view.name)) render(true); else dock();
+    update();
     if (app.admin && !quiet) admin.loadQueue();
     if (!quiet) osd('data-success', 'Tudo atualizado');
     flushOutbox();
@@ -1577,7 +1647,7 @@ window.adminViews = ui => {
       entry('view-history', 'Meus envios', () => go({ name: 'mine' })),
       entry('dialog-password', 'Trocar senha', () => go({ name: 'password' })),
       entry('help-about', 'Sobre o aplicativo', () => go({ name: 'about' })),
-      entry('system-log-out', 'Sair', () => { store.set('usuario', null); leave(); })));
+      entry('system-log-out', 'Sair', () => { store.set('usuario', null); forget(); leave(); })));
   }
   function closeMenu() {
     const menu = $('menu');
@@ -1615,7 +1685,7 @@ window.adminViews = ui => {
 
   /** O que as telas dos administradores (AppAdmin) usam daqui. */
   function uiForAdmin() {
-    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh };
+    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession };
   }
 
   function render(keepScroll) {
@@ -1710,7 +1780,8 @@ window.adminViews = ui => {
   function homeView() {
     const hour = new Date().getHours();
     const greeting = hour < 5 || hour >= 18 ? 'Boa noite' : hour < 12 ? 'Bom dia' : 'Boa tarde';
-    const rest = h('div', {}, h('div', { class: 'tiles' }, ...Object.keys(TYPES).map(typeTile)), mineCard());
+    const mine = h('div');
+    const rest = h('div', {}, h('div', { class: 'tiles' }, ...Object.keys(TYPES).map(typeTile)), mine);
     const results = h('div', { hidden: true });
     let hits = [];
     const open = item => go({ name: 'item', item: item.id });
@@ -1718,12 +1789,13 @@ window.adminViews = ui => {
       const typed = query.trim().length > 0;
       results.hidden = !typed;
       rest.hidden = typed;
-      if (!typed) return;
+      if (!typed) { mine.replaceChildren(mineCard()); return; }
       hits = search(query);
       results.replaceChildren(hits.length
         ? longList(hits.map((item, i) => () => itemRow(item, () => open(item), { first: i === 0, count: item.total, note: labelNote(item, query) || item.category + ' · ' + item.places.join(', ') })), 12)
         : nothing('Nada com esse nome', 'Tente uma palavra só, ou envie como equipamento novo.', button('Enviar como novo', () => newItem(query), 'slim', 'tag-new')));
     };
+    draw('');
     return h('div', { class: 'home' },
       h('div', { class: 'hello' }, h('h1', { textContent: greeting + ', ' + app.person.nome.split(/\s+/)[0] }), h('p', { textContent: 'O que aconteceu com os equipamentos?' })),
       h('div', { class: 'glass runner' }, searchBox('Qual equipamento?', '', draw, () => { if (hits.length) open(hits[0]); }), results),
@@ -1742,9 +1814,10 @@ window.adminViews = ui => {
       .map(([n, text]) => n + ' ' + text + (n > 1 && text !== 'esperando' ? 's' : ''));
     const cards = [];
     if (app.outbox.length) {
+      const stuck = app.outbox.some(e => e.erro || held(e)); // estes não seguem sem a pessoa
       cards.push(h('button', { type: 'button', class: 'glass note', onclick: () => go({ name: 'mine' }) }, icon('network-disconnect'),
         h('span', {}, h('b', { textContent: app.outbox.length === 1 ? '1 envio ainda não saiu do aparelho' : app.outbox.length + ' envios ainda não saíram do aparelho' }),
-          h('small', { textContent: 'Toque para ver. Eles seguem quando a internet voltar.' })), icon('go-next')));
+          h('small', { textContent: stuck ? 'Toque para ver o que falta.' : 'Toque para ver. Eles seguem sozinhos assim que der.' })), icon('go-next')));
     }
     if (parts.length) {
       cards.push(h('button', { type: 'button', class: 'glass note', onclick: () => go({ name: 'mine' }) }, icon('view-history'),
@@ -1836,7 +1909,12 @@ window.adminViews = ui => {
     const results = h('div');
     let query = '';
     let hits = [];
-    const choose = item => go({ name: 'form', type: v.type, item: item.id });
+    const choose = item => {
+      const draft = app.drafts[v.type + '|' + item.id];
+      // Uma contagem vale para o lugar em que foi feita. Em outro lugar, começa outra.
+      if (counting && app.last.localidade && draft && draft.localidade !== app.last.localidade) delete app.drafts[v.type + '|' + item.id];
+      go({ name: 'form', type: v.type, item: item.id });
+    };
     const row = (item, first) => itemRow(item, () => choose(item), {
       first, note: labelNote(item, query), sent: !!alreadySent(v.type, item.id, counting ? app.last.localidade : '')
     });
@@ -1880,14 +1958,21 @@ window.adminViews = ui => {
   // FORMULÁRIOS
   // ===========================================================================
 
+  /** Onde estava o saldo escolhido em uma mudança. */
+  const originOf = s => (s ? s.situation + '|' + s.place : '');
+
+  /**
+   * Rascunho vazio. "origem" é onde o saldo estava quando foi escolhido; "fila" é o envio
+   * guardado no aparelho que este formulário corrige.
+   */
   function blank(type, item) {
     const lists = app.data.lists;
     const only = item && item.stock.length === 1 ? item.stock[0] : null;
     return {
       quantidade: '', situacao: lists.situations[0], localidade: app.last.localidade, observacao: '', motivo: '',
       com_etiqueta: !!item && item.loose === 0, patrimonios: [],
-      id_registro: only ? only.id : '', nova_situacao: only ? only.situation : '', nova_localidade: only ? only.place : '',
-      equipamento: '', marca: '', modelo: '', categoria: app.last.categoria
+      id_registro: only ? only.id : '', origem: originOf(only), nova_situacao: only ? only.situation : '', nova_localidade: only ? only.place : '',
+      equipamento: '', marca: '', modelo: '', categoria: app.last.categoria, fila: ''
     };
   }
 
@@ -1966,7 +2051,14 @@ window.adminViews = ui => {
     }
 
     const key = type + '|' + (v.item || '');
-    const f = app.drafts[key] || (app.drafts[key] = blank(type, item));
+    const untouched = JSON.stringify(blank(type, item));
+    const f = app.drafts[key] || blank(type, item);
+    // Se o saldo saiu de onde estava, o destino marcado antes poderia desfazer a mudança de outra pessoa.
+    const outdated = type === 'MUDANCA' && originOf(item.stock.find(s => s.id === f.id_registro)) !== f.origem;
+    if (outdated) {
+      const fresh = blank(type, item);
+      ['id_registro', 'origem', 'nova_situacao', 'nova_localidade', 'quantidade'].forEach(k => { f[k] = fresh[k]; });
+    }
     const lists = app.data.lists;
     const summary = h('p', { role: 'status' });
     const send = h('button', { class: 'btn main', form: 'form' }, icon('document-send'), 'Enviar para aprovação');
@@ -2034,7 +2126,7 @@ window.adminViews = ui => {
           chips('Qual é a situação agora?', lists.situations, f.nova_situacao, value => set('nova_situacao', value)), hint,
           text('Motivo', 'motivo', { optional: true, area: true, max: app.data.limits.note, placeholder: 'Ex.: evento, conserto, organização' })].filter(Boolean)));
       };
-      const pick = s => () => { Object.assign(f, { id_registro: s.id, nova_situacao: s.situation, nova_localidade: s.place, quantidade: s.qty === 1 ? '1' : '' }); number.value = f.quantidade; drawAfter(); sync(); };
+      const pick = s => () => { Object.assign(f, { id_registro: s.id, origem: originOf(s), nova_situacao: s.situation, nova_localidade: s.place, quantidade: s.qty === 1 ? '1' : '' }); number.value = f.quantidade; drawAfter(); sync(); };
       const rows = item.stock.slice().sort((a, b) => byName(a.label, b.label) || b.qty - a.qty);
       const list = h('div');
       const draw = query => list.replaceChildren(...rows.filter(s => !query || plain(s.label).includes(plain(query))).slice(0, 40).map(s => h('label', { class: 'pick' },
@@ -2070,7 +2162,7 @@ window.adminViews = ui => {
       const known = app.byId.get(id);
       if (!known) { refresh(true); osd('dialog-information', 'Ele acabou de ser aprovado', 'Estou atualizando a lista. Procure por ele em “Consultar”.'); return; }
       const ask = t => () => {
-        app.drafts[t + '|' + id] = Object.assign(blank(t, known), { quantidade: f.quantidade, localidade: f.localidade, situacao: f.situacao, observacao: f.observacao, com_etiqueta: f.com_etiqueta, patrimonios: f.patrimonios.slice() });
+        app.drafts[t + '|' + id] = Object.assign(blank(t, known), { quantidade: f.quantidade, localidade: f.localidade, situacao: f.situacao, observacao: f.observacao, com_etiqueta: f.com_etiqueta, patrimonios: f.patrimonios.slice(), fila: f.fila });
         delete app.drafts[key];
         go({ name: 'form', type: t, item: id }, true);
       };
@@ -2080,6 +2172,8 @@ window.adminViews = ui => {
     }
 
     function sync() {
+      // Só fica guardado o que a pessoa mudou: um formulário apenas aberto traria o lugar de antes na próxima vez.
+      if (!sending) { if (JSON.stringify(f) === untouched) delete app.drafts[key]; else app.drafts[key] = f; }
       drawLabels();
       const c = check(type, f, item);
       summary.textContent = c.missing || c.text;
@@ -2097,17 +2191,36 @@ window.adminViews = ui => {
       send.replaceChildren(h('span', { class: 'spin', style: 'width:20px;height:20px' }), 'Enviando…');
       problem.replaceChildren();
       const envio = { id_cliente: newId(), tipo: type, dados: c.data, resumo: (item ? item.label + ': ' : '') + c.text, quando: new Date().toISOString() };
-      const r = await deliver(envio);
-      if (!app.data) return; // a sessão acabou no meio do caminho
-      if (r.ok || r.kept) {
-        delete app.drafts[key];
-        app.lastSent = r.ok ? r.envio : null;
-        if (r.ok) osd('data-success', 'Enviado para aprovação', c.text);
-        else osd('network-disconnect', 'Sem conexão: guardei no aparelho', 'Pode continuar. Ele segue sozinho quando a internet voltar.');
-        // Fica pronto para o próximo: quem conta ou cadastra costuma enviar vários em sequência.
-        go(type === 'ITEM_NOVO' ? { name: 'form', type } : { name: 'pick', type }, true);
+      const page = app.view;
+      const replaced = f.fila;
+      delete app.drafts[key]; // agora está na fila: abrir este formulário de novo não pode repetir o envio
+      const r = await deliver(envio, replaced);
+      if (r.gone) return; // saiu, ou outra pessoa entrou, no meio do caminho
+      const stayed = app.view === page;
+
+      if (r.code === 'SESSAO') {
+        // O envio continua na fila. Quem entra de novo sem recarregar volta para este formulário; senão, ele segue sozinho.
+        if (stayed) app.drafts[key] = Object.assign(f, { fila: envio.id_cliente });
+        leave(r.message + ' O que você preencheu ficou guardado.');
         return;
       }
+      if (r.ok || LATER[r.code]) {
+        app.lastSent = r.ok ? r.envio : null;
+        if (r.ok) osd('data-success', 'Enviado para aprovação', c.text);
+        else osd(LATER[r.code][0], LATER[r.code][1] + ': guardei no aparelho', 'Pode continuar. Ele segue sozinho ' + (r.code === 'REDE' ? 'quando a internet voltar.' : 'daqui a pouco.'));
+        // Fica pronto para o próximo: quem conta ou cadastra costuma enviar vários em sequência.
+        if (stayed) go(type === 'ITEM_NOVO' ? { name: 'form', type } : { name: 'pick', type }, true);
+        else showSent();
+        return;
+      }
+      if (!stayed) { // a pessoa já foi para outra tela: o envio fica na fila, com o motivo
+        osd('data-warning', 'Um envio precisa de correção', 'Veja o motivo em “Meus envios”.');
+        showSent();
+        return;
+      }
+      app.drafts[key] = f;
+      if (replaced) f.fila = envio.id_cliente; // veio da fila: continua nela, com o motivo novo, até ser aceito
+      else changeQueue(app.person.id, without(envio.id_cliente)); // a correção é feita aqui mesmo
       sending = false;
       send.replaceChildren(icon('document-send'), 'Enviar para aprovação');
       sync();
@@ -2118,7 +2231,8 @@ window.adminViews = ui => {
       }
     }
 
-    const form = h('form', { id: 'form', onsubmit: submit, noValidate: true }, ...parts[type]().filter(Boolean), problem);
+    const notice = outdated && h('div', { class: 'tip warn', style: 'margin:0 0 16px' }, icon('data-warning'), h('div', { textContent: 'Este equipamento mudou de lugar ou de situação desde que você abriu esta tela. Confira e escolha de novo.' }));
+    const form = h('form', { id: 'form', onsubmit: submit, noValidate: true }, notice, ...parts[type]().filter(Boolean), problem);
     sync();
     return win(titleOf(type), form, { back, full: true, foot: h('footer', { class: 'foot' }, summary, send) });
   }
@@ -2127,51 +2241,95 @@ window.adminViews = ui => {
   // ENVIAR, GUARDAR E TENTAR DE NOVO
   // ===========================================================================
 
-  const saveOutbox = () => { store.set('fila_' + app.person.id, app.outbox.length ? app.outbox : null); if (app.data) dock(); };
-  const dropFromOutbox = envio => { app.outbox = app.outbox.filter(e => e.id_cliente !== envio.id_cliente); saveOutbox(); };
-  const addMine = envio => { app.data.mine = [envio].concat(app.data.mine.filter(e => e.id !== envio.id)); };
+  /** Falhas passageiras: o envio não foi recusado, então fica guardado e tenta de novo sozinho. */
+  const LATER = { REDE: ['network-disconnect', 'Sem conexão'], FALHA: ['clock', 'A planilha não gravou agora'] };
 
   /**
-   * Manda um envio. Ele fica guardado no aparelho até o servidor confirmar. O id_cliente
-   * garante que tentar de novo nunca cria um envio repetido.
+   * A fila fica no aparelho, separada por pessoa. Toda mudança parte do que está guardado, e não da
+   * memória: outra aba pode ter mexido nela. Vazia, ela é guardada como []: sem nada guardado,
+   * store.get devolveria a cópia antiga da memória, e um envio já resolvido voltaria.
    */
-  async function deliver(envio) {
-    app.outbox.push(envio);
-    saveOutbox();
-    const r = await post(envio);
-    if (r.code === 'REDE' || r.code === 'FALHA') return { ok: false, kept: true };
-    dropFromOutbox(envio); // aceito, ou recusado na conferência: aí a pessoa corrige no formulário
+  const queueOf = who => store.get('fila_' + who) || [];
+  const without = id => list => list.filter(e => e.id_cliente !== id);
+  function changeQueue(who, change) {
+    const list = change(queueOf(who));
+    store.set('fila_' + who, list);
+    if (app.data && app.person.id === who) showQueue(list);
+  }
+  /** Passa a mostrar esta fila. O rascunho de um envio que saiu dela (entregue, trocado ou descartado) vai junto. */
+  function showQueue(list) {
+    app.outbox = list;
+    Object.keys(app.drafts).forEach(key => { const id = app.drafts[key].fila; if (id && !list.some(e => e.id_cliente === id)) delete app.drafts[key]; });
+    dock();
+  }
+
+  const onTheWay = new Set(); // envios que estão indo agora
+  /** Está aberto em um formulário: quem decide a hora de enviar é a pessoa. */
+  const held = envio => Object.values(app.drafts).some(f => f.fila === envio.id_cliente);
+  const ready = envio => !envio.erro && !onTheWay.has(envio.id_cliente) && !held(envio);
+  const addMine = envio => { app.data.mine = [envio].concat(app.data.mine.filter(e => e.id !== envio.id)); };
+
+  /** Guarda o envio na fila, no lugar do que ele corrige, e manda. */
+  function deliver(envio, replaced) {
+    changeQueue(app.person.id, list => without(replaced)(list).concat(envio));
+    return post(envio);
+  }
+
+  /**
+   * Manda um envio da fila e a acerta com a resposta: aceito, ele sai; recusado, fica com o motivo;
+   * nos outros casos, continua esperando. O id_cliente garante que tentar de novo nunca cria um envio
+   * repetido. Se a pessoa saiu enquanto isso, a fila dela é acertada do mesmo jeito e volta { gone }.
+   */
+  async function post(envio) {
+    const who = app.person.id;
+    const same = sameSession();
+    const id = envio.id_cliente;
+    let r;
+    onTheWay.add(id);
+    try { r = await call('enviar', { id_cliente: id, tipo: envio.tipo, dados: envio.dados }); } catch (e) { r = { ok: false, code: 'REDE' }; }
+    onTheWay.delete(id);
+    if (r.ok) changeQueue(who, without(id));
+    else if (!LATER[r.code] && r.code !== 'SESSAO') changeQueue(who, list => list.map(e => (e.id_cliente === id ? Object.assign({}, e, { erro: r.message }) : e)));
+    if (!same()) return { gone: true };
     if (r.ok) addMine(r.envio);
-    if (r.code === 'SESSAO') leave(r.message + ' O que você preencheu continua aqui.');
     return r;
   }
 
-  const post = envio => call('enviar', { id_cliente: envio.id_cliente, tipo: envio.tipo, dados: envio.dados }).catch(() => ({ ok: false, code: 'REDE' }));
-
+  /** Manda os envios guardados, um por vez. Em uma falha passageira, para e deixa o resto para depois. */
   let flushing = false;
   async function flushOutbox(loud) {
-    if (flushing || !app.data) return;
+    if (!app.data) return;
+    if (flushing || !app.outbox.some(ready)) { if (loud) osd('clock', 'Já está a caminho', 'Espere a resposta do servidor.'); return; }
     flushing = true;
     let sent = 0;
-    for (const envio of app.outbox.filter(e => !e.erro)) {
+    let refused = 0;
+    for (const { id_cliente: id } of app.outbox.filter(ready)) {
+      const envio = queueOf(app.person.id).find(e => e.id_cliente === id && ready(e));
+      if (!envio) continue; // descartado ou aberto para correção enquanto os outros seguiam
       const r = await post(envio);
-      if (!app.data) break;
-      if (r.code === 'REDE' || r.code === 'FALHA') { if (loud) osd('network-disconnect', 'Ainda sem conexão', 'Os envios continuam guardados.'); break; }
-      if (r.code === 'SESSAO') { leave(r.message); break; }
-      if (r.ok) { dropFromOutbox(envio); addMine(r.envio); sent++; }
-      else { envio.erro = r.message; saveOutbox(); }
+      if (r.gone) return;
+      if (r.code === 'SESSAO') { leave(r.message); return; }
+      if (LATER[r.code]) { if (loud) osd(LATER[r.code][0], LATER[r.code][1], 'Os envios continuam guardados.'); break; }
+      if (r.ok) sent++; else refused++;
     }
     flushing = false;
-    if (!app.data || !sent) return;
-    osd('data-success', sent === 1 ? 'O envio guardado foi entregue' : sent + ' envios guardados foram entregues');
-    if (app.view.name === 'mine' || app.view.name === 'home') render(true);
+    if (!sent && !refused) return;
+    if (refused) osd('data-warning', refused === 1 ? 'Um envio guardado precisa de correção' : refused + ' envios guardados precisam de correção', 'Veja o motivo em “Meus envios”.');
+    else osd('data-success', sent === 1 ? 'O envio guardado foi entregue' : sent + ' envios guardados foram entregues');
+    showSent();
+  }
+
+  /** Atualiza as telas que mostram os envios da pessoa, sem tirá-la de onde está. */
+  function showSent() {
+    if (['home', 'mine', 'pick'].includes(app.view.name)) update(); else dock();
   }
 
   async function cancel(envio, b, done) {
     b.disabled = true;
+    const same = sameSession();
     let r;
     try { r = await call('cancelar', { id: envio.id }); } catch (e) { r = { ok: false, message: 'Não consegui falar com o servidor. Tente de novo.' }; }
-    if (!app.data) return;
+    if (!same()) return;
     if (r.code === 'SESSAO') { leave(r.message); return; }
     b.disabled = false;
     if (!r.ok) { osd('data-error', 'Não deu para cancelar', r.message); return; }
@@ -2190,8 +2348,8 @@ window.adminViews = ui => {
     const state = s => h('span', { class: 'state ' + s }, icon(STATES[s][1]), STATES[s][0]);
     const kept = app.outbox.map(e => h('div', { class: 'sentcard' }, h('header', {}, state('FILA'), h('time', { textContent: when(e.quando) })), h('p', { textContent: e.resumo }),
       e.erro && h('p', { class: 'why', textContent: e.erro }),
-      h('div', { class: 'acts' }, e.erro ? button('Corrigir', () => { dropFromOutbox(e); redo(e.tipo, e.dados); }, 'slim') : button('Tentar agora', () => flushOutbox(true), 'slim', 'view-refresh'),
-        twoSteps('Descartar', 'Descartar mesmo?', () => { dropFromOutbox(e); render(true); }, 'slim'))));
+      h('div', { class: 'acts' }, e.erro || held(e) ? button(e.erro ? 'Corrigir' : 'Continuar', () => redo(e.tipo, e.dados, e.id_cliente), 'slim') : button('Tentar agora', () => flushOutbox(true), 'slim', 'view-refresh'),
+        twoSteps('Descartar', 'Descartar mesmo?', () => { changeQueue(app.person.id, without(e.id_cliente)); render(true); }, 'slim'))));
     const sent = app.data.mine.map(e => () => h('li', { class: 'sentcard' }, h('header', {}, state(e.situacao), h('time', { textContent: when(e.quando) })), h('p', { textContent: e.resumo }),
       e.motivo && h('p', { class: 'why', textContent: e.motivo }),
       e.situacao === 'PENDENTE' && h('div', { class: 'acts' }, twoSteps('Cancelar envio', 'Cancelar mesmo?', b => cancel(e, b, () => render(true)), 'slim')),
@@ -2200,21 +2358,28 @@ window.adminViews = ui => {
       : nothing('Nenhum envio ainda', 'Quando você enviar algo, dá para acompanhar aqui.', button('Enviar algo', () => go({ name: 'send' }), 'slim', 'document-send')), { full: true });
   }
 
-  /** Reabre um envio no formulário, já preenchido. */
-  function redo(type, data) {
+  /**
+   * Reabre um envio no formulário, já preenchido. queued é o envio da fila do aparelho, se for um
+   * deles: ele só sai de lá quando o corrigido entrar no lugar.
+   */
+  function redo(type, data, queued) {
     const item = data.id_item ? app.byId.get(data.id_item) : null;
-    if (type !== 'ITEM_NOVO' && !item) { osd('dialog-information', 'Este equipamento não está mais no inventário'); return; }
+    if (type !== 'ITEM_NOVO' && !item) { osd('dialog-information', 'Este equipamento não está mais no inventário', queued && 'O envio continua aqui. Descarte se não precisar mais dele.'); return; }
+    const key = type + '|' + (data.id_item || '');
+    const view = { name: 'form', type, item: data.id_item, from: 'mine' };
+    if (queued && app.drafts[key] && app.drafts[key].fila === queued) { go(view); return; } // a correção já tinha começado
     const draft = Object.assign(blank(type, item), {
       quantidade: String(data.quantidade), observacao: data.observacao || '', motivo: data.motivo || '',
-      com_etiqueta: (data.patrimonios || []).length > 0, patrimonios: data.patrimonios || []
+      com_etiqueta: (data.patrimonios || []).length > 0, patrimonios: data.patrimonios || [], fila: queued || ''
     });
     ['situacao', 'localidade', 'nova_situacao', 'nova_localidade', 'equipamento', 'marca', 'modelo', 'categoria'].forEach(k => { if (data[k]) draft[k] = data[k]; });
     if (type === 'MUDANCA') {
       const from = item.stock.find(s => (data.patrimonio ? s.label === data.patrimonio : !s.label && s.situation === data.situacao_origem && s.place === data.localidade_origem) || s.id === data.id_registro);
       draft.id_registro = from ? from.id : '';
+      draft.origem = originOf(from);
     }
-    app.drafts[type + '|' + (data.id_item || '')] = draft;
-    go({ name: 'form', type, item: data.id_item, from: 'mine' });
+    app.drafts[key] = draft;
+    go(view);
   }
 
   function aboutView() {
@@ -2235,7 +2400,7 @@ window.adminViews = ui => {
   setTheme(store.get('tema') === 'light' ? 'light' : 'dark');
   tick();
   setInterval(tick, 5000);
-  setInterval(() => { if (app.outbox.some(e => !e.erro)) flushOutbox(); }, 60000);
+  setInterval(() => flushOutbox(), 60000);
 
   try {
     host.onback(saved => {
@@ -2246,6 +2411,11 @@ window.adminViews = ui => {
   } catch (e) { /* o botão voltar só não terá efeito */ }
 
   addEventListener('online', () => flushOutbox());
+  addEventListener('storage', e => { // outra aba mexeu na fila desta pessoa
+    if (!app.data || e.key !== 'inventario_fila_' + app.person.id) return;
+    showQueue(queueOf(app.person.id));
+    showSent();
+  });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && app.data && Date.now() - app.loadedAt > 300000) refresh(true); });
   document.addEventListener('click', e => { if (!e.target.closest('#menu, #me')) closeMenu(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !closeMenu() && app.data && app.view.name !== 'home') go({ name: 'home' }); });
