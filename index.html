@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-DtfOj+3vV0zeE9u8mrST8/rFhjd/V5QhCTSWw+G0DBk=' 'sha256-5owy3O8juRU+rAQYqLJUgolkmO/cqFdIksdcFhupvS0='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-FGTtzkIwI65IPhyNPLmXpku1x0K5CnL0v2HhfggQuEY=' 'sha256-E5qdo4xEPO9d7+wSXr4phthJ4Nzeat0Bhsuldnj9fC4='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -300,7 +300,9 @@
   .fact b { font-size:17px; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .fact small { display:block; color:var(--dim); }
   .tags { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
-  .tags span { padding:2px 9px; border:1px solid var(--line); border-radius:6px; background:var(--window); font-size:13px; }
+  .tags span, .tags button { padding:2px 9px; border:1px solid var(--line); border-radius:6px; background:var(--window); font-size:13px; }
+  .tags button { min-height:36px; padding:4px 12px; color:var(--link); font-family:inherit; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+  .tags button:hover { border-color:var(--accent); }
   .effect { margin-top:9px; font-size:14px; line-height:1.4; color:var(--dim); }
   .effect b { color:var(--text); }
   .actions { display:grid; gap:9px; margin-top:18px; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); }
@@ -566,7 +568,7 @@
 <script>
 window.adminViews = ui => {
   'use strict';
-  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel } = ui;
+  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel, labelKey } = ui;
 
   const ADMIN = 'Administrador';
   const EMPLOYEE = 'Funcionário';
@@ -1121,13 +1123,131 @@ window.adminViews = ui => {
       if (app.data && app.view === page && save.isConnected) sync();
     }
 
+    // Quem quer corrigir uma peça só não pode, sem querer, mudar o nome de todas.
+    const labelled = rows.filter(s => s.label);
+    const chosen = labelled.find(s => s.id === v.unit);
+    const onlyOne = item.total > 1 && labelled.length > 0 && h('div', { class: 'tip warn' }, icon('tag'), h('div', {}, h('b', { textContent: 'Só uma peça está errada?' }), h('br'),
+      chosen ? button('Corrigir só a ' + chosen.label, () => go({ name: 'piece', unit: chosen.id }), 'slim')
+        : h('select', { class: 'in', name: 'peca', 'aria-label': 'Corrigir só uma peça', style: 'margin-top:9px', onchange: e => e.target.value && go({ name: 'piece', unit: e.target.value }) },
+          h('option', { value: '', textContent: 'Escolha a etiqueta' }), ...labelled.map(s => h('option', { value: s.id, textContent: s.label + ' · ' + s.situation + ' · ' + s.place })))));
+
     const form = h('form', { id: 'form', onsubmit: submit, noValidate: true }, subject(item),
-      h('div', { class: 'tip' }, icon('dialog-information'), h('div', { textContent: 'A correção vale na hora, para todas as unidades deste equipamento, e fica no histórico com o seu nome.' })),
+      h('div', { class: 'tip' }, icon('dialog-information'), h('div', { textContent: item.total > 1 ? 'Nome, marca, modelo e categoria mudam nas ' + item.total + ' unidades deste equipamento. A correção vale na hora e fica no histórico com o seu nome.'
+        : 'A correção vale na hora e fica no histórico com o seu nome.' })), onlyOne,
       field('Nome do equipamento', f.dados, 'equipamento', limits.name),
       h('div', { class: 'duo' }, field('Marca', f.dados, 'marca', limits.name), field('Modelo', f.dados, 'modelo', limits.name)),
       category, unit, unitBox, field('Motivo (opcional)', f, 'motivo', limits.note, true), problem);
     sync();
     return win('Corrigir dados', form, { back, full: true, foot: h('footer', { class: 'foot' }, summary, save) });
+  }
+
+  /** Corrige uma peça só, pela etiqueta. As outras do mesmo cadastro ficam como estão. */
+  function pieceView(v) {
+    const item = app.items.find(i => i.stock.some(s => s.id === v.unit && s.label));
+    if (!item) return win('Corrigir uma peça', nothing('Esta peça não está mais no inventário', 'Ela pode ter sido removida.'), { back: { name: 'find' } });
+    const s = item.stock.find(x => x.id === v.unit);
+    const back = { name: 'item', item: item.id, unit: s.id };
+    const { limits, lists } = app.data;
+    const key = 'peca|' + s.id;
+    const now = { equipamento: item.name, marca: item.brand, modelo: item.model, categoria: item.category, patrimonio: s.label, situacao: s.situation, localidade: s.place, observacao: s.note };
+    const f = app.drafts[key] || { antes: now, dados: Object.assign({}, now), motivo: '' };
+    const NAMES = ['equipamento', 'marca', 'modelo'];
+    const nameKey = d => NAMES.map(k => plain(tidy(d[k]))).join('|');
+    const keyOf = i => nameKey({ equipamento: i.name, marca: i.brand, modelo: i.model });
+    const changed = () => Object.keys(f.antes).filter(k => tidy(f.dados[k]) !== tidy(f.antes[k]));
+    const problem = h('div');
+    const options = h('div');
+    const doubt = h('div');
+    const summary = h('p', { role: 'status' });
+    const save = h('button', { class: 'btn main', form: 'form' }, icon('checkmark'), 'Salvar correção');
+    let saving = false;
+
+    function sync() {
+      const what = changed();
+      const label = tidy(f.antes.patrimonio);
+      const full = NAMES.map(k => tidy(f.dados[k])).filter(Boolean).join(' ');
+      const moves = nameKey(f.dados) !== keyOf(item);
+      const target = moves ? app.items.find(i => i !== item && keyOf(i) === nameKey(f.dados)) : null;
+      // O cadastro que já existe tem a categoria dele.
+      if (target && f.dados.categoria !== target.category) { f.dados.categoria = category.value = target.category; return sync(); }
+      category.disabled = !!target;
+      const taken = labelKey(f.dados.patrimonio) !== labelKey(label) && app.items.find(i => i.stock.some(x => x.label && labelKey(x.label) === labelKey(f.dados.patrimonio)));
+      const sameName = !moves && item.total > 1 && what.some(k => NAMES.includes(k) || k === 'categoria');
+      const error = !tidy(f.dados.equipamento) ? 'O nome não pode ficar em branco.' : !tidy(f.dados.patrimonio) ? 'A etiqueta não pode ficar em branco.'
+        : taken ? 'A etiqueta ' + standardLabel(f.dados.patrimonio) + ' já é de ' + taken.label + '.'
+        : sameName ? 'A categoria e a forma de escrever o nome valem para todas. Use “Corrigir dados” do equipamento.' : '';
+      const others = [['patrimonio', 'etiqueta'], ['situacao', 'situação'], ['localidade', 'lugar'], ['observacao', 'observação']].filter(([k]) => what.includes(k)).map(([, text]) => text);
+      if (!moves && what.some(k => NAMES.includes(k))) others.unshift('nome');
+      if (!moves && what.includes('categoria')) others.unshift('categoria');
+      const also = others.length ? 'Vai mudar: ' + others.join(', ') + '.' : '';
+      const goes = !moves ? '' : target ? 'Só a ' + label + ' passa para “' + target.label + '”, que já existe.'
+        : item.total > 1 ? 'Só a ' + label + ' passa para um cadastro novo: “' + full + '”.' : 'A ' + label + ' passa a ser “' + full + '”.';
+      if (!saving) { if (what.length) app.drafts[key] = f; else delete app.drafts[key]; }
+      summary.textContent = error || [goes, also].filter(Boolean).join(' ') || 'Mude o que está errado nesta peça.';
+      summary.className = error || !what.length ? 'dim' : '';
+      save.disabled = saving || !!error || !what.length;
+      doubt.replaceChildren(...(target && target.loose ? [h('div', { class: 'tip warn' }, icon('data-warning'),
+        h('div', { textContent: target.label + ' também tem ' + units(target.loose) + ' sem etiqueta. Confira se esta peça não é uma delas, para não contar duas vezes.' }))] : []));
+      drawOptions(moves && !target);
+      return undefined;
+    }
+
+    /** Cadastros que já existem com o nome digitado: um toque preenche tudo e evita criar um repetido. */
+    function drawOptions(show) {
+      const hits = show && tidy(f.dados.equipamento).length > 1 ? search(f.dados.equipamento).filter(i => i !== item).slice(0, 4) : [];
+      options.replaceChildren(...(hits.length ? [h('p', { class: 'cap', style: 'margin-top:14px', textContent: 'Já cadastrado? Toque para usar' }),
+        h('ul', { class: 'list' }, ...hits.map(i => itemRow(i, () => {
+          Object.assign(f.dados, { equipamento: i.name, marca: i.brand, modelo: i.model, categoria: i.category });
+          NAMES.forEach(k => { form.elements[k].value = f.dados[k]; });
+          category.value = i.category;
+          problem.replaceChildren();
+          sync();
+        }, { count: i.total })))] : []));
+    }
+
+    const field = (caption, name, max, area) => h('label', { class: 'field' }, h('span', { class: 'cap', textContent: caption }),
+      h(area ? 'textarea' : 'input', { class: 'in', name, value: name === 'motivo' ? f.motivo : f.dados[name], maxLength: max, autocomplete: 'off',
+        oninput: e => { (name === 'motivo' ? f : f.dados)[name] = e.target.value; problem.replaceChildren(); sync(); },
+        onchange: e => { if (name === 'patrimonio' && tidy(e.target.value) !== tidy(f.antes.patrimonio)) { f.dados.patrimonio = e.target.value = standardLabel(e.target.value); sync(); } } }));
+    const choice = (name, list) => h('select', { class: 'in', name, onchange: e => { f.dados[name] = e.target.value; problem.replaceChildren(); sync(); } },
+      ...(list.includes(f.dados[name]) ? list : [f.dados[name], ...list]).map(o => h('option', { value: o, textContent: o, selected: o === f.dados[name] })));
+    const choose = (caption, select) => h('label', { class: 'field' }, h('span', { class: 'cap', textContent: caption }), select);
+    const category = choice('categoria', lists.categories);
+    const say = text => { problem.replaceChildren(h('div', { class: 'tip err', role: 'alert' }, icon('data-error'), h('div', { textContent: text }))); problem.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+
+    async function submit(event) {
+      event.preventDefault();
+      if (saving || save.disabled) return;
+      const page = app.view;
+      saving = true;
+      await busy(save, 'Salvando…', async () => {
+        const r = await ask('corrigirPeca', { id_registro: s.id, antes: f.antes, dados: f.dados, motivo: f.motivo });
+        if (!app.data) return; // sessão vencida: o rascunho continua guardado
+        const here = () => app.view === page;
+        if (r.ok || r.code === 'MUDOU') {
+          delete app.drafts[key];
+          await refresh(true);
+          if (!app.data) return;
+          if (r.ok) { osd('data-success', 'Correção salva', r.message); loadEvents(); loadQueue(); ask('redesenhar'); if (here()) go({ name: 'item', item: r.id_item, unit: s.id }, true); return; }
+          osd('data-warning', 'A correção não foi salva', r.message);
+          if (here()) render();
+          return;
+        }
+        if (here()) say(r.message); else osd('data-warning', 'A correção não foi salva', r.message);
+      });
+      saving = false;
+      if (app.data && app.view === page && save.isConnected) sync();
+    }
+
+    const form = h('form', { id: 'form', onsubmit: submit, noValidate: true }, subject(item, h('span', { class: 'count', textContent: s.label })),
+      h('div', { class: 'tip' }, icon('dialog-information'), h('div', { textContent: item.total > 1 ? 'Só a ' + s.label + ' muda. ' + (item.total === 2 ? 'A outra unidade deste cadastro fica como está.' : 'As outras ' + (item.total - 1) + ' unidades deste cadastro ficam como estão.') + ' A correção vale na hora.' : 'A correção vale na hora e fica no histórico com o seu nome.' })),
+      field('Nome do equipamento', 'equipamento', limits.name),
+      h('div', { class: 'duo' }, field('Marca', 'marca', limits.name), field('Modelo', 'modelo', limits.name)), options,
+      choose('Categoria', category), field('Etiqueta', 'patrimonio', limits.label),
+      h('div', { class: 'duo' }, choose('Situação', choice('situacao', lists.situations)), choose('Lugar', choice('localidade', lists.locations))),
+      field('Observação', 'observacao', limits.note, true), field('Motivo (opcional)', 'motivo', limits.note, true), doubt, problem);
+    sync();
+    return win('Corrigir uma peça', form, { back, full: true, foot: h('footer', { class: 'foot' }, summary, save) });
   }
 
   // ===========================================================================
@@ -1238,8 +1358,8 @@ window.adminViews = ui => {
   }
 
   return {
-    views: { home: dashView, board: boardView, queue: queueView, review: reviewView, fix: fixView, team: teamView, history: historyView },
-    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['board', 'view-list-details', 'Diretoria', ['board']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item', 'fix']],
+    views: { home: dashView, board: boardView, queue: queueView, review: reviewView, fix: fixView, piece: pieceView, team: teamView, history: historyView },
+    dock: [['home', 'view-statistics', 'Painel', ['home', 'history']], ['board', 'view-list-details', 'Diretoria', ['board']], ['queue', 'data-success', 'Aprovar', ['queue', 'review']], ['find', 'edit-find', 'Consultar', ['find', 'item', 'fix', 'piece']],
       ['team', 'system-users', 'Equipe', ['team']], ['send', 'document-send', 'Enviar', ['send', 'pick', 'form', 'mine']]],
     start, waiting, exportCsv, loadQueue
   };
@@ -1803,7 +1923,7 @@ window.adminViews = ui => {
 
   /** O que as telas dos administradores (AppAdmin) usam daqui. */
   function uiForAdmin() {
-    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel };
+    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel, labelKey };
   }
 
   function render(keepScroll) {
@@ -1811,7 +1931,7 @@ window.adminViews = ui => {
     const old = $('work').querySelector('.body, .home');
     const top = keepScroll && old ? old.scrollTop : 0;
     const name = viewOf(app.view.name) ? app.view.name : 'home';
-    document.body.className = name === 'home' ? '' : 'window' + (['form', 'fix', 'review'].includes(name) ? ' form' : '');
+    document.body.className = name === 'home' ? '' : 'window' + (['form', 'fix', 'piece', 'review'].includes(name) ? ' form' : '');
     $('work').replaceChildren(viewOf(name)(app.view));
     dock();
     const box = $('work').querySelector('.body, .home');
@@ -1873,6 +1993,10 @@ window.adminViews = ui => {
     return found ? 'Patrimônio ' + found.label + ' · ' + found.situation + ' · ' + found.place : '';
   }
 
+  /** A peça que a pesquisa achou pelo número inteiro da etiqueta. */
+  const labelHit = (item, query) => (query.trim() && item.stock.find(s => s.label && labelKey(s.label) === labelKey(query))) || null;
+  const itemPage = (item, query) => ({ name: 'item', item: item.id, unit: (labelHit(item, query) || {}).id });
+
   /** Lista grande em partes, para o celular não travar. */
   function longList(rows, size) {
     const list = h('ul', { class: 'list' });
@@ -1902,8 +2026,10 @@ window.adminViews = ui => {
     const rest = h('div', {}, h('div', { class: 'tiles' }, ...Object.keys(TYPES).map(typeTile)), mine);
     const results = h('div', { hidden: true });
     let hits = [];
-    const open = item => go({ name: 'item', item: item.id });
+    let typedNow = '';
+    const open = item => go(itemPage(item, typedNow));
     const draw = query => {
+      typedNow = query;
       const typed = query.trim().length > 0;
       results.hidden = !typed;
       rest.hidden = typed;
@@ -1975,7 +2101,7 @@ window.adminViews = ui => {
       if (app.admin) tools.replaceChildren(button(filters.sort ? 'Ordenar por nome' : 'Ordenar por quantidade', () => { filters.sort = !filters.sort; draw(); }, 'slim', 'view-sort'),
         list.length ? button('Exportar CSV', () => admin.exportCsv(list, fits), 'slim', 'document-export') : '');
       count.textContent = (list.length === 1 ? '1 equipamento' : list.length + ' equipamentos') + ' · ' + units(total);
-      results.replaceChildren(list.length ? longList(list.map(({ item, count }) => () => itemRow(item, () => go({ name: 'item', item: item.id }), {
+      results.replaceChildren(list.length ? longList(list.map(({ item, count }) => () => itemRow(item, () => go(itemPage(item, filters.query)), {
           count, note: labelNote(item, filters.query) || item.category + ' · ' + item.places.join(', ')
         }))) : nothing('Nada encontrado', 'Mude a pesquisa ou os filtros.'));
     }
@@ -1994,15 +2120,25 @@ window.adminViews = ui => {
       if (!groups.has(key)) groups.set(key, { qty: 0, labels: [], notes: new Set() });
       const g = groups.get(key);
       g.qty += s.qty;
-      if (s.label) g.labels.push(s.label + (s.note ? ' — ' + s.note : ''));
+      if (s.label) g.labels.push(s);
       else if (s.note) g.notes.add(s.note);
     });
     const act = (type, text) => button(text, () => go({ name: 'form', type, item: item.id, from: 'item' }), '', TYPES[type].icon);
+    const fixPiece = s => go({ name: 'piece', unit: s.id });
+    // Para o administrador, cada etiqueta é um botão que abre a correção só daquela peça.
+    const tag = s => {
+      const text = s.label + (s.note ? ' — ' + s.note : '');
+      return app.admin ? h('button', { type: 'button', title: 'Corrigir só a ' + s.label, onclick: () => fixPiece(s), textContent: text }) : h('span', { textContent: text });
+    };
+    const found = item.stock.find(s => s.id === v.unit && s.label);
     return win('Equipamento', [
       subject(item, h('span', { class: 'count', style: 'font-size:20px;font-weight:700', textContent: item.total })),
+      found && h('div', { class: 'tip' }, icon('tag'), h('div', {}, h('b', { textContent: 'Patrimônio ' + found.label }), h('br'), found.situation + ' · ' + found.place + (found.note ? ' · ' + found.note : ''),
+        app.admin && h('div', {}, button('Corrigir só esta peça', () => fixPiece(found), 'slim')))),
       h('div', { class: 'facts' }, ...Array.from(groups, ([key, g]) => h('div', { class: 'fact' },
-        h('div', {}, key, ...Array.from(g.notes, n => h('small', { textContent: n })), g.labels.length ? h('div', { class: 'tags' }, ...g.labels.sort(byName).map(l => h('span', { textContent: l }))) : null),
+        h('div', {}, key, ...Array.from(g.notes, n => h('small', { textContent: n })), g.labels.length ? h('div', { class: 'tags' }, ...g.labels.sort((a, b) => byName(a.label, b.label)).map(tag)) : null),
         h('b', { textContent: g.qty })))),
+      app.admin && item.total > item.loose && h('p', { class: 'dim small', style: 'margin-top:9px', textContent: 'Uma peça foi cadastrada errado? Toque na etiqueta dela para corrigir só ela.' }),
       h('div', { class: 'actions' }, item.loose > 0 && act('CONTAGEM', TYPES.CONTAGEM.name), act('ENTRADA', TYPES.ENTRADA.name), act('MUDANCA', TYPES.MUDANCA.name),
         app.admin && button('Corrigir dados', () => go({ name: 'fix', item: item.id, from: 'item' }), '', 'tools'),
         app.admin && button('Ver histórico', () => go({ name: 'history', item: item.id }), '', 'view-history')),
