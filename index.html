@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-u7ig28o2YqhfcIb9oE4pZcQ6bIjqTEPQoeMTQF5cfQ0=' 'sha256-8xKBPPTIErNvZXFjaWgaaUzanC7Z/kJDYx/JpxSBm2o='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-DtfOj+3vV0zeE9u8mrST8/rFhjd/V5QhCTSWw+G0DBk=' 'sha256-5owy3O8juRU+rAQYqLJUgolkmO/cqFdIksdcFhupvS0='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -566,7 +566,7 @@
 <script>
 window.adminViews = ui => {
   'use strict';
-  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject } = ui;
+  const { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel } = ui;
 
   const ADMIN = 'Administrador';
   const EMPLOYEE = 'Funcionário';
@@ -938,7 +938,7 @@ window.adminViews = ui => {
       const value = now.data[key] === undefined ? '' : now.data[key];
       let el;
       if (options) el = h('select', { class: 'in', onchange: e => set(e.target.value) }, ...(options.includes(value) ? options : [value, ...options]).map(o => h('option', { value: o, textContent: o, selected: o === value })));
-      else if (key === 'patrimonios') el = h('textarea', { class: 'in', value: value.join('\n'), oninput: e => set(e.target.value.split('\n').map(t => t.trim()).filter(Boolean)) });
+      else if (key === 'patrimonios') el = h('textarea', { class: 'in', value: value.join('\n'), oninput: e => set(e.target.value.split('\n').map(standardLabel).filter(Boolean)), onchange: e => { e.target.value = now.data.patrimonios.join('\n'); } });
       else if (key === 'observacao' || key === 'motivo') el = h('textarea', { class: 'in', value, maxLength: app.data.limits.note, oninput: e => set(e.target.value) });
       else el = h('input', { class: 'in', value, inputMode: key === 'quantidade' ? 'numeric' : 'text', autocomplete: 'off', oninput: e => set(e.target.value.trim()) });
       return h('label', { class: 'field' }, h('span', { class: 'cap', textContent: NAMES[key] }), el);
@@ -1072,7 +1072,8 @@ window.adminViews = ui => {
       save.disabled = saving || !!empty || !changes.length;
     }
     const field = (caption, target, name, max, area) => h('label', { class: 'field' }, h('span', { class: 'cap', textContent: caption }),
-      h(area ? 'textarea' : 'input', { class: 'in', name, value: target[name], maxLength: max, autocomplete: 'off', oninput: e => { target[name] = e.target.value; problem.replaceChildren(); sync(); } }));
+      h(area ? 'textarea' : 'input', { class: 'in', name, value: target[name], maxLength: max, autocomplete: 'off', oninput: e => { target[name] = e.target.value; problem.replaceChildren(); sync(); },
+        onchange: e => { if (name === 'patrimonio' && tidy(target[name]) !== tidy(target.antes.patrimonio)) { target[name] = e.target.value = standardLabel(target[name]); sync(); } } }));
 
     const categories = app.data.lists.categories;
     const category = h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Categoria' }), h('select', { class: 'in', name: 'categoria', onchange: e => { f.dados.categoria = e.target.value; sync(); } },
@@ -1315,6 +1316,26 @@ window.adminViews = ui => {
   }
 
   const button = (text, run, kind, iconName) => h('button', { type: 'button', class: 'btn ' + (kind || ''), onclick: run }, iconName && icon(iconName), text);
+  /**
+   * Etiqueta no padrão do servidor (standardLabel_ e labelKey_, em 05_Dados): “2582”, “p:2582” e “04121” viram
+   * P2582 e P4121. Ao mudar aqui, mude lá e na outra tela.
+   */
+  function labelDigits(text) {
+    const m = String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
+      .match(/^(?:(?:p|pat|patrimonio)[\s:.\-]*|n[\s:.\-º°]*(?=\d{3}))?(\d{1,6})$/);
+    const digits = m ? m[1].replace(/^0+/, '') : '';
+    return digits.length <= 5 ? digits : '';
+  }
+  function standardLabel(value) {
+    const text = String(value || '').replace(/\s+/g, ' ').trim();
+    const digits = labelDigits(text);
+    if (!digits) return text;
+    const typed = text.match(/\d+$/)[0];
+    return 'P' + (typed.length > digits.length ? digits.padStart(Math.min(4, typed.length), '0') : digits);
+  }
+  const labelKey = text => (labelDigits(text) ? 'p' + labelDigits(text) : plain(text));
+  /** Para a pesquisa achar também quem digita os zeros da etiqueta. */
+  const labelText = text => plain(text) + (labelDigits(text) ? ' p' + labelDigits(text).padStart(5, '0') : '');
   const plain = text => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const units = n => n + (n === 1 ? ' unidade' : ' unidades');
   const byName = (a, b) => a.localeCompare(b, 'pt-BR', { numeric: true, sensitivity: 'base' });
@@ -1684,12 +1705,12 @@ window.adminViews = ui => {
       item.total = item.stock.reduce((sum, s) => sum + s.qty, 0);
       item.loose = item.stock.filter(s => !s.label).reduce((sum, s) => sum + s.qty, 0);
       item.places = Array.from(new Set(item.stock.map(s => s.place)));
-      item.text = plain([item.label, category].concat(item.stock.map(s => s.label + ' ' + s.note)).join(' '));
+      item.text = plain([item.label, category].concat(item.stock.map(s => labelText(s.label) + ' ' + s.note)).join(' '));
       item.icon = (CATEGORY_ICONS.find(([test]) => test.test(plain(category))) || [0, 'package'])[1];
       return item;
     }).sort((a, b) => byName(a.label, b.label));
     app.byId = new Map(app.items.map(item => [item.id, item]));
-    app.labels = new Map(app.items.flatMap(item => item.stock.filter(s => s.label).map(s => [plain(s.label), item])));
+    app.labels = new Map(app.items.flatMap(item => item.stock.filter(s => s.label).map(s => [labelKey(s.label), item])));
   }
 
   /** Atualiza os dados sem tirar a pessoa de onde ela está. */
@@ -1782,7 +1803,7 @@ window.adminViews = ui => {
 
   /** O que as telas dos administradores (AppAdmin) usam daqui. */
   function uiForAdmin() {
-    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject };
+    return { app, h, icon, button, twoSteps, avatar, win, go, call, leave, osd, when, units, plain, byName, search, searchBox, itemRow, longList, nothing, filters, username, similarity, TYPES, STATES, render, dock, refresh, sameSession, subject, standardLabel };
   }
 
   function render(keepScroll) {
@@ -1848,7 +1869,7 @@ window.adminViews = ui => {
 
   /** Quando a pesquisa bate com uma etiqueta, mostra qual foi. */
   function labelNote(item, query) {
-    const found = query.length > 1 && item.stock.find(s => s.label && plain(s.label).includes(plain(query)));
+    const found = query.length > 1 && item.stock.find(s => s.label && labelText(s.label).includes(plain(query)));
     return found ? 'Patrimônio ' + found.label + ' · ' + found.situation + ' · ' + found.place : '';
   }
 
@@ -2111,13 +2132,13 @@ window.adminViews = ui => {
     let labels = [];
     if (f.com_etiqueta) {
       if (n > app.data.limits.labels) return { missing: 'Com etiqueta, envie até ' + app.data.limits.labels + ' unidades por vez.' };
-      labels = Array.from({ length: n }, (_, i) => String(f.patrimonios[i] || '').trim());
+      labels = Array.from({ length: n }, (_, i) => standardLabel(f.patrimonios[i]));
       const empty = labels.filter(l => !l).length;
       if (empty) return { missing: empty === 1 ? 'Falta 1 etiqueta.' : 'Faltam ' + empty + ' etiquetas.' };
-      const repeated = labels.find((l, i) => labels.findIndex(x => plain(x) === plain(l)) !== i);
+      const repeated = labels.find((l, i) => labels.findIndex(x => labelKey(x) === labelKey(l)) !== i);
       if (repeated) return { missing: 'A etiqueta ' + repeated + ' está repetida.' };
-      const taken = labels.find(l => app.labels.has(plain(l)));
-      if (taken) return { missing: 'A etiqueta ' + taken + ' já é de ' + app.labels.get(plain(taken)).label + '.' };
+      const taken = labels.find(l => app.labels.has(labelKey(l)));
+      if (taken) return { missing: 'A etiqueta ' + taken + ' já é de ' + app.labels.get(labelKey(taken)).label + '.' };
     }
     const data = { quantidade: n, situacao: f.situacao, localidade: f.localidade, tem_patrimonio: labels.length > 0, patrimonios: labels, observacao: f.observacao };
     if (type === 'ENTRADA') return { data: Object.assign({ id_item: item.id }, data), text: 'Adicionar ' + units(n) + where };
@@ -2187,11 +2208,12 @@ window.adminViews = ui => {
         labelBox.append(h('input', {
           class: 'in', value: f.patrimonios[i] || '', placeholder: 'Etiqueta ' + (i + 1), 'aria-label': 'Etiqueta ' + (i + 1), maxLength: app.data.limits.label, autocomplete: 'off',
           oninput: e => { f.patrimonios[i] = e.target.value; sync(); },
+          onchange: e => { f.patrimonios[i] = e.target.value = standardLabel(e.target.value); sync(); },
           onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const next = labelBox.children[i + 1]; if (next) next.focus(); } }
         }));
       }
     }
-    const labelSwitch = () => h('div', {}, h('label', { class: 'switch' }, h('span', { class: 'txt' }, 'Cada unidade tem etiqueta de patrimônio', h('small', { textContent: 'Você digita o número de cada uma.' })),
+    const labelSwitch = () => h('div', {}, h('label', { class: 'switch' }, h('span', { class: 'txt' }, 'Cada unidade tem etiqueta de patrimônio', h('small', { textContent: 'Digite só o número: o P entra sozinho.' })),
       h('input', { type: 'checkbox', role: 'switch', checked: f.com_etiqueta, onchange: e => set('com_etiqueta', e.target.checked) })), labelBox);
 
     const note = () => text('Observação', 'observacao', { optional: true, area: true, max: app.data.limits.note, placeholder: type === 'CONTAGEM' ? 'Ex.: duas estão sem cabo' : 'Ex.: nota fiscal, estado, onde ficou guardado' });
@@ -2227,7 +2249,7 @@ window.adminViews = ui => {
       const pick = s => () => { Object.assign(f, { id_registro: s.id, origem: originOf(s), nova_situacao: s.situation, nova_localidade: s.place, quantidade: s.qty === 1 ? '1' : '' }); number.value = f.quantidade; drawAfter(); sync(); };
       const rows = item.stock.slice().sort((a, b) => byName(a.label, b.label) || b.qty - a.qty);
       const list = h('div');
-      const draw = query => list.replaceChildren(...rows.filter(s => !query || plain(s.label).includes(plain(query))).slice(0, 40).map(s => h('label', { class: 'pick' },
+      const draw = query => list.replaceChildren(...rows.filter(s => !query || labelText(s.label).includes(plain(query))).slice(0, 40).map(s => h('label', { class: 'pick' },
         h('input', { type: 'radio', name: 'from', checked: s.id === f.id_registro, onchange: pick(s) }),
         h('span', {}, h('span', { style: 'all:unset' }, s.label ? 'Patrimônio ' + s.label : units(s.qty), h('small', { class: 'dim small', style: 'display:block', textContent: s.place + ' · ' + s.situation }))))));
       draw('');
@@ -2474,7 +2496,7 @@ window.adminViews = ui => {
     });
     ['situacao', 'localidade', 'nova_situacao', 'nova_localidade', 'equipamento', 'marca', 'modelo', 'categoria'].forEach(k => { if (data[k]) draft[k] = data[k]; });
     if (type === 'MUDANCA') {
-      const from = item.stock.find(s => (data.patrimonio ? s.label === data.patrimonio : !s.label && s.situation === data.situacao_origem && s.place === data.localidade_origem) || s.id === data.id_registro);
+      const from = item.stock.find(s => (data.patrimonio ? s.label && labelKey(s.label) === labelKey(data.patrimonio) : !s.label && s.situation === data.situacao_origem && s.place === data.localidade_origem) || s.id === data.id_registro);
       draft.id_registro = from ? from.id : '';
       draft.origem = originOf(from);
     }
