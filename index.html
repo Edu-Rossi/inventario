@@ -2,7 +2,7 @@
 <html lang="pt-BR" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-FGTtzkIwI65IPhyNPLmXpku1x0K5CnL0v2HhfggQuEY=' 'sha256-VdCoE2utsqj1dKUCdAiPX8GRaCW44j7sQEfSdgSIjXg='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-khZn+gRodLnUUO8zkPh3ex4RLr8maizhVfyKnJNf2eg=' 'sha256-L2uXCEaw+Av9LMuFVlnaa6KvBeA7Hqet6MlOM8nBYC8=' 'sha256-3bhwrGKTQBxLMpqfXKMBH8naZ++hpNqsv+h7eu6iXVE='; style-src 'unsafe-inline'; img-src data: 'self'; font-src data:; connect-src https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
@@ -887,14 +887,17 @@ window.adminViews = ui => {
   }
 
   const FIELDS = {
-    CONTAGEM: ['quantidade', 'situacao', 'localidade', 'observacao'], ENTRADA: ['quantidade', 'situacao', 'localidade', 'patrimonios', 'observacao'],
-    MUDANCA: ['quantidade', 'nova_situacao', 'nova_localidade', 'motivo'],
-    ITEM_NOVO: ['equipamento', 'marca', 'modelo', 'categoria', 'quantidade', 'situacao', 'localidade', 'patrimonios', 'observacao']
+    CONTAGEM: ['quantidade', 'etiquetar', 'situacao', 'localidade', 'observacao'], ENTRADA: ['quantidade', 'etiquetar', 'situacao', 'localidade', 'patrimonios', 'observacao'],
+    MUDANCA: ['quantidade', 'etiquetar', 'nova_situacao', 'nova_localidade', 'motivo'],
+    ITEM_NOVO: ['equipamento', 'marca', 'modelo', 'categoria', 'quantidade', 'etiquetar', 'situacao', 'localidade', 'patrimonios', 'observacao']
   };
   const NAMES = {
-    quantidade: 'Quantidade', situacao: 'Situação', localidade: 'Lugar', observacao: 'Observação', patrimonios: 'Etiquetas, uma por linha', nova_situacao: 'Nova situação',
+    quantidade: 'Quantidade', situacao: 'Situação', localidade: 'Lugar', observacao: 'Observação', patrimonios: 'Etiquetas, uma por linha', etiquetar: 'Adicionar patrimônio, um por linha', nova_situacao: 'Nova situação',
     nova_localidade: 'Novo lugar', motivo: 'Motivo', categoria: 'Categoria', equipamento: 'Equipamento', marca: 'Marca', modelo: 'Modelo'
   };
+
+  /** O que foi digitado em uma lista de etiquetas, já no padrão. */
+  const labelLines = text => text.split('\n').map(standardLabel).filter(Boolean);
 
   function reviewView(v) {
     const now = state.review;
@@ -974,10 +977,12 @@ window.adminViews = ui => {
       const value = now.data[key] === undefined ? '' : now.data[key];
       let el;
       if (options) el = h('select', { class: 'in', onchange: e => set(e.target.value) }, ...(options.includes(value) ? options : [value, ...options]).map(o => h('option', { value: o, textContent: o, selected: o === value })));
-      else if (key === 'patrimonios') el = h('textarea', { class: 'in', value: value.join('\n'), oninput: e => set(e.target.value.split('\n').map(standardLabel).filter(Boolean)), onchange: e => { e.target.value = now.data.patrimonios.join('\n'); } });
+      else if (key === 'patrimonios') el = h('textarea', { class: 'in', value: value.join('\n'), oninput: e => set(labelLines(e.target.value)), onchange: e => { e.target.value = now.data.patrimonios.join('\n'); } });
+      else if (key === 'etiquetar') el = h('textarea', { class: 'in', name: key, rows: 2, value: (value || []).join('\n'), placeholder: 'Ex.: P1234', autocapitalize: 'characters', oninput: e => set(labelLines(e.target.value)), onchange: e => { e.target.value = (now.data.etiquetar || []).join('\n'); } });
       else if (key === 'observacao' || key === 'motivo') el = h('textarea', { class: 'in', value, maxLength: app.data.limits.note, oninput: e => set(e.target.value) });
       else el = h('input', { class: 'in', value, inputMode: key === 'quantidade' ? 'numeric' : 'text', autocomplete: 'off', oninput: e => set(e.target.value.trim()) });
-      return h('label', { class: 'field' }, h('span', { class: 'cap', textContent: NAMES[key] }), el);
+      return h('label', { class: 'field' }, h('span', { class: 'cap', textContent: NAMES[key] }), el,
+        key === 'etiquetar' && h('small', { class: 'dim small', textContent: 'Só se faltou no envio. As etiquetas ficam em unidades que já estão na quantidade, então ela não aumenta.' }));
     }
 
     function drawFix() {
@@ -997,6 +1002,7 @@ window.adminViews = ui => {
       }
       FIELDS[now.type].forEach(key => {
         if (key === 'patrimonios' && !labels) return;
+        if (key === 'etiquetar' && (labels || now.data.patrimonio)) return;
         if (key === 'quantidade' && (labels || (now.type === 'MUDANCA' && now.data.patrimonio))) return;
         parts.push(field(key));
       });
@@ -1098,14 +1104,31 @@ window.adminViews = ui => {
       const touched = Object.values(f.unidades).map(u => differs(u, u.antes));
       const labels = touched.filter(k => k.includes('patrimonio')).length;
       const notes = touched.filter(k => k.includes('observacao')).length;
+      const tags = Object.values(f.unidades).flatMap(u => u.etiquetas || []);
+      if (tags.length) changes.push(tags.length === 1 ? 'patrimônio novo em 1 unidade' : 'patrimônio novo em ' + tags.length + ' unidades');
       if (labels) changes.push(labels === 1 ? 'etiqueta' : labels + ' etiquetas');
       if (notes) changes.push(notes === 1 ? 'observação' : notes + ' observações');
       const empty = !tidy(f.dados.equipamento) ? 'O nome não pode ficar em branco.'
-        : Object.values(f.unidades).some(u => u.antes.patrimonio && !tidy(u.patrimonio)) ? 'A etiqueta não pode ficar em branco.' : '';
+        : Object.values(f.unidades).some(u => u.antes.patrimonio && !tidy(u.patrimonio)) ? 'A etiqueta não pode ficar em branco.' : tagProblem(tags);
       if (!saving) { if (changes.length) app.drafts[key] = f; else delete app.drafts[key]; }
       summary.textContent = empty || (changes.length ? 'Vai mudar: ' + changes.join(', ') + '.' : 'Mude o que está errado.');
       summary.className = empty || !changes.length ? 'dim' : '';
       save.disabled = saving || !!empty || !changes.length;
+    }
+    /** O que impede de salvar as etiquetas novas. O servidor confere tudo de novo. */
+    function tagProblem(tags) {
+      const over = Object.entries(f.unidades).find(([id, u]) => (u.etiquetas || []).length > (item.stock.find(s => s.id === id) || { qty: 0 }).qty);
+      if (over) { const s = item.stock.find(x => x.id === over[0]); return s ? 'São ' + over[1].etiquetas.length + ' etiquetas para ' + units(s.qty) + '.' : 'As unidades escolhidas mudaram. Abra a correção de novo.'; }
+      const keys = tags.map(labelKey);
+      const twice = tags.find((t, i) => keys.indexOf(keys[i]) !== i);
+      if (twice) return 'A etiqueta ' + twice + ' está repetida na lista.';
+      const long = tags.find(t => t.length > limits.label);
+      if (long) return 'Uma etiqueta tem no máximo ' + limits.label + ' caracteres. Use uma linha para cada.';
+      for (const i of app.items) {
+        const used = i.stock.find(s => s.label && keys.includes(labelKey(s.label)));
+        if (used) return 'A etiqueta ' + used.label + ' já é de ' + i.label + '.';
+      }
+      return '';
     }
     const field = (caption, target, name, max, area) => h('label', { class: 'field' }, h('span', { class: 'cap', textContent: caption }),
       h(area ? 'textarea' : 'input', { class: 'in', name, value: target[name], maxLength: max, autocomplete: 'off', oninput: e => { target[name] = e.target.value; problem.replaceChildren(); sync(); },
@@ -1117,17 +1140,25 @@ window.adminViews = ui => {
 
     const unitBox = h('div');
     const rows = item.stock.slice().sort((a, b) => byName(a.label, b.label) || b.qty - a.qty);
-    const first = rows.length === 1 ? rows[0].id : v.unit || '';
+    const loose = rows.filter(s => !s.label);
+    const first = rows.length === 1 ? rows[0].id : v.unit || (loose.length === 1 ? loose[0].id : '');
     function drawUnit(id) {
       const s = item.stock.find(x => x.id === id);
       if (!s) { unitBox.replaceChildren(); return; }
-      if (!f.unidades[id]) f.unidades[id] = { patrimonio: s.label, observacao: s.note, antes: { patrimonio: s.label, observacao: s.note } };
+      if (!f.unidades[id]) {
+        const seen = { patrimonio: s.label, observacao: s.note, situacao: s.situation, localidade: s.place };
+        f.unidades[id] = Object.assign({ etiquetas: [] }, seen, { antes: Object.assign({ etiquetas: '' }, seen) });
+      }
       const u = f.unidades[id];
-      unitBox.replaceChildren(...[s.label && field('Etiqueta', u, 'patrimonio', limits.label), field('Observação', u, 'observacao', limits.note, true)].filter(Boolean));
+      const tags = !s.label && h('label', { class: 'field' }, h('span', { class: 'cap', textContent: s.qty === 1 ? 'Adicionar patrimônio' : 'Adicionar patrimônio, um por linha' }),
+        h('textarea', { class: 'in', name: 'etiquetas', rows: s.qty === 1 ? 1 : 2, value: (u.etiquetas || []).join('\n'), placeholder: 'Ex.: P1234', autocapitalize: 'characters',
+          oninput: e => { u.etiquetas = labelLines(e.target.value); problem.replaceChildren(); sync(); }, onchange: e => { e.target.value = u.etiquetas.join('\n'); } }),
+        h('small', { class: 'dim small', textContent: s.qty === 1 ? 'Esta unidade está sem etiqueta. A quantidade não muda.' : 'São ' + units(s.qty) + ' sem etiqueta. Pode informar só as que você tem; a quantidade não muda.' }));
+      unitBox.replaceChildren(...[s.label ? field('Etiqueta', u, 'patrimonio', limits.label) : tags, field('Observação', u, 'observacao', limits.note, true)].filter(Boolean));
     }
-    const unit = h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Etiqueta ou observação errada?' }), h('select', { class: 'in', name: 'unidade', onchange: e => drawUnit(e.target.value) },
+    const unit = h('label', { class: 'field' }, h('span', { class: 'cap', textContent: 'Patrimônio ou observação de qual unidade?' }), h('select', { class: 'in', name: 'unidade', onchange: e => drawUnit(e.target.value) },
       h('option', { value: '', textContent: 'Escolha a unidade', selected: !first }),
-      ...rows.map(s => h('option', { value: s.id, selected: s.id === first, textContent: (s.label || units(s.qty)) + ' · ' + s.situation + ' · ' + s.place }))));
+      ...rows.map(s => h('option', { value: s.id, selected: s.id === first, textContent: (s.label || units(s.qty) + ' sem etiqueta') + ' · ' + s.situation + ' · ' + s.place }))));
     drawUnit(first);
 
     const say = text => { problem.replaceChildren(h('div', { class: 'tip err', role: 'alert' }, icon('data-error'), h('div', { textContent: text }))); problem.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
@@ -2474,7 +2505,7 @@ window.adminViews = ui => {
       draw('');
       if (item.stock.length === 1 && item.stock[0].qty === 1) { f.quantidade = '1'; number.value = '1'; }
       drawAfter();
-      const fix = app.admin && h('div', { class: 'tip' }, icon('tools'), h('div', {}, 'Nome, marca, modelo, categoria ou etiqueta errados?', h('br'),
+      const fix = app.admin && h('div', { class: 'tip' }, icon('tools'), h('div', {}, item.loose ? 'Dados errados ou patrimônio faltando?' : 'Nome, marca, modelo, categoria ou etiqueta errados?', h('br'),
         button('Corrigir dados', () => go({ name: 'fix', item: item.id, unit: f.id_registro, from: 'form' }), 'slim')));
       return [subject(item), fix, h('div', { class: 'field' }, h('span', { class: 'cap', textContent: item.loose ? 'Quais unidades mudaram?' : 'Qual etiqueta mudou?' }),
         rows.length > 12 && searchBox('Número da etiqueta', '', draw), list), after];
